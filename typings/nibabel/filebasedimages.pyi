@@ -1,0 +1,3 @@
+"""Public file-based image error provided by NiBabel 5.4."""
+
+class ImageFileError(Exception): ...

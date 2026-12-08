@@ -7,38 +7,24 @@ reconstruction.
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING
 
 from medmlx_core.typing import MlxRuntime
 
-from fdg_pet_ct_mlx._core import acquire_activity
+from fdg_pet_ct_mlx._core import (
+    MAX_BLUR_RADIUS as MAX_BLUR_RADIUS,
+)
+from fdg_pet_ct_mlx._core import (
+    acquire_activity,
+    blur_volume,
+)
+from fdg_pet_ct_mlx._core import (
+    validate_count_scale as validate_count_scale,
+)
 from fdg_pet_ct_mlx.profiles import FdgScannerProfile
 
 if TYPE_CHECKING:
     from mlx.core import array
-
-# FWHM = 2*sqrt(2*ln 2) * sigma for a Gaussian (about 2.3548).
-_FWHM_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
-# Metal can flush subnormal float32 values to zero. Count scales must remain
-# positive and finite in the precision used for the noise and division.
-_MIN_NORMAL_FLOAT32 = 2.0**-126
-_MAX_FLOAT32 = float.fromhex("0x1.fffffep127")
-
-
-def validate_count_scale(counts_per_suv: float, count_level: float) -> float:
-    """Return the positive normal float32 count divisor, or reject invalid inputs."""
-    if (
-        not math.isfinite(counts_per_suv)
-        or counts_per_suv <= 0
-        or not math.isfinite(count_level)
-        or count_level <= 0
-    ):
-        raise ValueError("counts_per_suv and count_level must be finite and positive")
-    result = counts_per_suv * count_level
-    if not _MIN_NORMAL_FLOAT32 <= result <= _MAX_FLOAT32:
-        raise ValueError("count_level * counts_per_suv must be a positive normal float32 value")
-    return result
 
 
 def apply_acquisition_model(
@@ -87,8 +73,14 @@ def apply_acquisition_model(
             resulting SUV values are invalid.
     """
     return acquire_activity(
-        activity, ct_hu, scanner=scanner, count_level=count_level,
-        spacing_mm=spacing_mm, seed=seed, mx=mx, validate_ct=True,
+        activity,
+        ct_hu,
+        scanner=scanner,
+        count_level=count_level,
+        spacing_mm=spacing_mm,
+        seed=seed,
+        mx=mx,
+        validate_ct=True,
     )
 
 
@@ -101,9 +93,9 @@ def gaussian_blur(
     """Blur a volume with a separable Gaussian, one 1-D pass per array axis.
 
     For each axis, ``sigma = fwhm / (2 * sqrt(2 * ln 2)) / spacing`` in voxels. The
-    kernel is truncated at ``ceil(3 * sigma)`` voxels (at least 1) and normalized to
-    sum to 1. The volume is zero-padded, so values near the borders are pulled toward
-    zero. An axis with zero FWHM is skipped.
+    kernel is truncated at ``ceil(3 * sigma)`` voxels (at least 1, at most
+    ``MAX_BLUR_RADIUS``) and normalized to sum to 1. The volume is zero-padded, so
+    values near the borders are pulled toward zero. An axis with zero FWHM is skipped.
 
     Args:
         volume: Nonempty 3-D array.
@@ -115,43 +107,8 @@ def gaussian_blur(
         Float32 array with the shape of ``volume``, already evaluated.
 
     Raises:
-        ValueError: If the volume shape, FWHM or spacing is invalid.
+        ValueError: If the volume shape, FWHM, spacing or kernel radius is invalid.
     """
-    if volume.ndim != 3 or volume.size == 0:
-        raise ValueError("blur volume must be a nonempty 3D array")
-    if len(fwhm_mm) != 3 or any(not math.isfinite(v) or v < 0 for v in fwhm_mm):
-        raise ValueError("blur FWHM must contain three finite nonnegative values")
-    if len(spacing_mm) != 3 or any(not math.isfinite(v) or v <= 0 for v in spacing_mm):
-        raise ValueError("blur spacing must contain three finite positive values")
-    blurred = volume.astype(mx.float32)
-    for axis, (fwhm, spacing) in enumerate(zip(fwhm_mm, spacing_mm, strict=True)):
-        sigma = (fwhm / _FWHM_SIGMA) / spacing
-        if not math.isfinite(sigma):
-            raise ValueError("blur FWHM / spacing exceeds the finite range")
-        if sigma <= 0.0:
-            continue
-        blurred = _smooth_axis(blurred, _gaussian_kernel(sigma, mx), axis, mx)
+    blurred = blur_volume(volume, fwhm_mm, spacing_mm, mx)
     mx.eval(blurred)
     return blurred
-
-
-def _gaussian_kernel(sigma: float, mx: MlxRuntime) -> array:
-    # Truncate at 3 sigma; the kernel is symmetric, so conv1d's correlation equals
-    # convolution.
-    radius = max(1, math.ceil(3.0 * sigma))
-    axis = mx.arange(-radius, radius + 1, dtype=mx.float32)
-    scaled = axis / mx.array(sigma, dtype=mx.float32)
-    kernel = mx.exp(mx.array(-0.5, dtype=mx.float32) * scaled**2)
-    return kernel / mx.sum(kernel)
-
-
-def _smooth_axis(volume: array, kernel: array, axis: int, mx: MlxRuntime) -> array:
-    # MLX convolutions are channels-last: (batch, length, channels). Fold every
-    # other axis into the batch and use a single channel.
-    moved = mx.moveaxis(volume, axis, -1)
-    length = moved.shape[-1]
-    flat = mx.reshape(moved, (-1, length, 1))
-    weight = mx.reshape(kernel, (1, -1, 1))
-    pad = kernel.shape[0] // 2
-    out = mx.conv1d(flat, weight, padding=pad)
-    return mx.moveaxis(mx.reshape(out, moved.shape), -1, axis)

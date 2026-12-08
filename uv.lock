@@ -61,6 +61,7 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "hypothesis" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "ruff" },
@@ -70,6 +71,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.140,<7" },
     { name = "medmlx-core", extras = ["nifti"], specifier = ">=0.3.2,<0.4" },
     { name = "mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = "==0.32.5" },
     { name = "nibabel", specifier = ">=5.4.2,<6" },
@@ -164,6 +166,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/25/2a/484d112c0d8fc5f665d7b65137ac9cdb2953c982391598c3597968a12ee7/huggingface_hub-1.33.0.tar.gz", hash = "sha256:367be21a201db9523eddf8aeac7048f2602c1b308691c97640d5e72ed188007e", size = 1043548, upload-time = "2026-09-24T09:49:29.971Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fc/16/963096d224b80909432dc16561a615fd33d2d13beef3ce4c63fa25e40867/huggingface_hub-1.33.0-py3-none-any.whl", hash = "sha256:04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899", size = 846435, upload-time = "2026-09-24T09:49:28.059Z" },
+]
+
+[[package]]
+name = "hypothesis"
+version = "6.170.34"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "sortedcontainers" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fa/71/e743b072655d7b92feee0312ab4e000510e68f12b18c931727767998d08b/hypothesis-6.170.34.tar.gz", hash = "sha256:8180a800a56ee6173c5e436ac7812753ff9c29a6a13636459ca69f1633973302", size = 524556, upload-time = "2026-12-08T17:37:33.115Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/72/17/9b8a29b2a8f1ab1d67d4a5c3ac9a607c1aead20e04c2f16eefdda3b33171/hypothesis-6.170.34-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:05390033524b4640b616c28a58430555a227cff40c1cdc3471dac9f8a20d3e58", size = 799656, upload-time = "2026-12-08T17:36:22.529Z" },
+    { url = "https://files.pythonhosted.org/packages/91/f6/5b53e618b5b1440597d2ef3c18020750bea1d5e131444dd58451fe7d05bc/hypothesis-6.170.34-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:8489fbe30502ceb17b2bf366a418179aa423426c4569d27e95ac11ebb7205bf0", size = 798416, upload-time = "2026-12-08T17:37:32.015Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/68/0375f8c6b45d143e7afea6e6d486f3c5300dc7815e8175baebef40067761/hypothesis-6.170.34-cp315-abi3.abi3t-macosx_11_0_arm64.whl", hash = "sha256:2719da24dbb287214eb71e8229db22eb8f42fbe25867bd4bd1ebe0a2ec2c6c67", size = 796233, upload-time = "2026-12-08T17:36:32.544Z" },
 ]
 
 [[package]]
@@ -388,6 +404,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/dc/76/13f1b922b32ec866389b6f359cf6c29bdb74726df130f0a23a95c72486c1/scipy_stubs-1.18.1.1.tar.gz", hash = "sha256:87995ba945f04a3c3fb9cdb5c06d093cf3637ca1271ae6799eb8030b63fb2263", size = 460131, upload-time = "2026-09-20T22:37:38.617Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/27/53/9b6dff8225ef3dbc203b1c2329d9efb2b66dfd51d5c2bf048c0676f47731/scipy_stubs-1.18.1.1-py3-none-any.whl", hash = "sha256:1a48be1702cad1ae9aa850c62ed157c988d990305880511d0e38994d502664f4", size = 665244, upload-time = "2026-09-20T22:37:37.029Z" },
+]
+
+[[package]]
+name = "sortedcontainers"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/c4/ba2f8066cceb6f23394729afe52f3bf7adec04bf9ed2c820b39e19299111/sortedcontainers-2.4.0.tar.gz", hash = "sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88", size = 30594, upload-time = "2021-05-16T22:03:42.897Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl", hash = "sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0", size = 29575, upload-time = "2021-05-16T22:03:41.177Z" },
 ]
 
 [[package]]

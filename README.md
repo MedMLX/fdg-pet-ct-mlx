@@ -57,7 +57,7 @@ physics or reconstruction.
 | Argument | Meaning |
 | --- | --- |
 | `image_path` | One finite scalar 3D CT in NIfTI, in HU, with spatial units in mm, m or micron (unset is mm) |
-| `label_map_path` | MAISI label map: IDs integers in [0, 200], with the CT's shape and affine (absolute tolerance `1e-5`); spatial units mm or unset |
+| `label_map_path` | MAISI label map: IDs integers in [0, 200], with the CT's shape and affine (absolute tolerance `1e-5`); spatial units in mm, m or micron (unset is mm) |
 | `profile_path` | Profile JSON, described below |
 | `output_dir` | Directory for `pet.nii.gz` |
 | `count_level` | Finite positive multiplier on `counts_per_suv`; default 1.0 |
@@ -72,10 +72,10 @@ scanner presets.
 | Object | Field | Requirement |
 | :--- | :--- | :--- |
 | `tissues` | One entry per tissue name | `unclassified_soft_tissue` is required and covers unlisted labels |
-| | `suv_mean`, `suv_std` | Nonnegative and at most the float32 maximum (about 3.4e38) |
+| | `suv_mean`, `suv_std` | Nonnegative with `\|suv_mean\| + \|suv_std\|` at most the float32 maximum (about 3.4e38) |
 | | `maisi_labels` | Integer IDs in [0, 200], unique across tissues |
 | `scanner` | `scatter_fraction`, `randoms_fraction` | In [0, 1] |
-| | `fwhm_mm` | Three finite nonnegative values in array-axis order |
+| | `fwhm_mm` | Three finite nonnegative values in array-axis order (kernel radius capped at 4096 voxels) |
 | | `counts_per_suv` | Finite and positive; its product with `count_level` must be a positive normal float32 |
 
 - **Output:** float32 SUV (body-weight convention, with no weight or dose normalization)

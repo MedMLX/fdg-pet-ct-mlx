@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
+import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from importlib.metadata import PackageNotFoundError, version
@@ -17,6 +19,8 @@ from medmlx_core.outputs import artifact
 from medmlx_core.typing import MlxRuntime
 from medmlx_core.volumes import read_volume, write_like
 from numpy.typing import NDArray
+
+from fdg_pet_ct_mlx._core import MAX_FLOAT32
 
 if TYPE_CHECKING:
     from nibabel import Nifti1Image
@@ -69,8 +73,9 @@ class Scanner:
     counts_per_suv: float
 
 
-# Activity is computed in float32, so larger profile values would become infinite.
-_MAX_FLOAT32 = float(np.finfo(np.float32).max)
+# NIfTI spatial unit code (low three bits of ``xyzt_units``) -> millimeters per unit.
+# 0 is unspecified, taken as millimeters; 1 is meter, 2 millimeter, 3 micron.
+_UNIT_TO_MM = {0: 1.0, 1: 1000.0, 2: 1.0, 3: 0.001}
 
 
 def _object(value: object, name: str, keys: set[str] | None = None) -> dict[str, object]:
@@ -126,11 +131,17 @@ def _profiles(path: Path) -> tuple[Organs, Scanner]:
                 raise InvalidInputError(f"MAISI label {label} is assigned more than once")
             assigned.add(label)
             ids.append(label)
-        tissues[name] = Tissue(
-            _number(tissue["suv_mean"], f"{name}.suv_mean", maximum=_MAX_FLOAT32),
-            _number(tissue["suv_std"], f"{name}.suv_std", maximum=_MAX_FLOAT32),
-            tuple(ids),
-        )
+        suv_mean = _number(tissue["suv_mean"], f"{name}.suv_mean", maximum=MAX_FLOAT32)
+        suv_std = _number(tissue["suv_std"], f"{name}.suv_std", maximum=MAX_FLOAT32)
+        with np.errstate(over="ignore"):
+            sum_overflow = suv_mean + suv_std > MAX_FLOAT32 or not np.isfinite(
+                np.float32(suv_mean) + np.float32(suv_std)
+            )
+        if sum_overflow:
+            raise InvalidInputError(
+                f"{name}.suv_mean + {name}.suv_std must be representable as a finite float32"
+            )
+        tissues[name] = Tissue(suv_mean, suv_std, tuple(ids))
     if "unclassified_soft_tissue" not in tissues:
         raise InvalidInputError("tissues requires unclassified_soft_tissue for unlisted labels")
     scanner = _object(
@@ -207,7 +218,7 @@ def run(
             mm, m or micron (unset is mm).
         label_map_path: Co-registered NIfTI MAISI label map, integer IDs in [0, 200],
             with the CT shape and affine (absolute tolerance 1e-5); spatial units
-            mm or unset.
+            mm, m or micron (unset is mm).
         profile_path: JSON object containing exactly ``tissues`` and ``scanner``.
             Each tissue contains exactly nonnegative ``suv_mean`` and
             ``suv_std`` (SUV), each representable as a finite float32, and a list of
@@ -248,27 +259,47 @@ def run(
     hu, affine = ct.data, ct.affine
     try:
         import nibabel as nib
+        from nibabel.filebasedimages import ImageFileError
+        from nibabel.spatialimages import HeaderDataError
     except ImportError as error:
         raise MissingDependencyError(
             "Reinstall fdg-pet-ct-mlx to restore its NIfTI I/O dependency.",
         ) from error
+    read_errors = (
+        OSError,
+        ValueError,
+        ImageFileError,
+        HeaderDataError,
+        EOFError,
+        gzip.BadGzipFile,
+        zlib.error,
+    )
     try:
         segmentation = nib.load(labels, keep_file_open=True)
-    except (OSError, ValueError) as error:
+    except read_errors as error:
         raise InvalidInputError(f"Cannot load labels NIfTI: {error}") from error
     if not isinstance(segmentation, nib.Nifti1Image | nib.Nifti2Image):
         raise InvalidInputError("Labels must be a NIfTI image")
-    # The labels must match the CT affine below, so an unset unit code on the label
-    # map (as written by NV-Segment-CT/MONAI) still places it on the CT's mm grid.
-    if segmentation.header.get_xyzt_units()[0] not in ("mm", "unknown"):
-        raise InvalidInputError("Labels must declare NIfTI spatial units in mm or leave them unset")
+    unit_code = int(segmentation.header["xyzt_units"]) & 0x07
+    if unit_code not in _UNIT_TO_MM:
+        raise InvalidInputError(
+            "Labels spatial unit code must be unspecified, meter, millimeter or micron"
+        )
     if segmentation.affine is None:
         raise InvalidInputError("Labels require an affine")
-    if segmentation.shape != hu.shape or not np.allclose(
-        affine, segmentation.affine, atol=1e-5, rtol=0
+    label_affine = np.array(segmentation.affine, dtype=np.float64)
+    label_affine[:3] *= _UNIT_TO_MM[unit_code]
+    if (
+        segmentation.shape != hu.shape
+        or label_affine.shape != (4, 4)
+        or not np.isfinite(label_affine).all()
+        or not np.allclose(affine, label_affine, atol=1e-5, rtol=0)
     ):
         raise InvalidInputError("CT and labels must share shape and affine; no resampling occurs")
-    ids = _load_label_ids(segmentation)
+    try:
+        ids = _load_label_ids(segmentation)
+    except read_errors as error:
+        raise InvalidInputError(f"Cannot load labels NIfTI: {error}") from error
     del segmentation
     spacing = np.linalg.norm(affine[:3, :3], axis=0)
     from medmlx_core.runtime import import_mlx
@@ -276,21 +307,27 @@ def run(
     from fdg_pet_ct_mlx._core import acquire_activity, sample_activity
 
     mx = cast(MlxRuntime, import_mlx())
-    activity = sample_activity(mx.array(ids).astype(mx.int32), organs, seed=seed, mx=mx)
-    del ids
-    pet = acquire_activity(
-        activity,
-        mx.array(hu),
-        scanner=scanner,
-        count_level=count_level,
-        spacing_mm=(float(spacing[0]), float(spacing[1]), float(spacing[2])),
-        seed=seed + 1,
-        mx=mx,
-        validate_ct=False,
-    )
+    try:
+        activity = sample_activity(
+            mx.array(ids).astype(mx.int32), organs, seed=seed, mx=mx, evaluate=False
+        )
+        del ids
+        pet = acquire_activity(
+            activity,
+            mx.array(hu),
+            scanner=scanner,
+            count_level=count_level,
+            spacing_mm=(float(spacing[0]), float(spacing[1]), float(spacing[2])),
+            seed=seed + 1,
+            mx=mx,
+            validate_ct=False,
+            validate_activity=False,
+        )
+    except ValueError as error:
+        raise InvalidInputError(str(error)) from error
     result: NDArray[np.float32] = np.asarray(pet, dtype=np.float32)
-    if result.shape != hu.shape or not np.isfinite(result).all() or (result < 0).any():
-        raise ModelExecutionError("FDG synthesis returned invalid shape or SUV values")
+    if result.shape != hu.shape:
+        raise ModelExecutionError("FDG synthesis returned invalid shape")
     # cal_min/cal_max are the CT's display range in HU; zero marks them unset for SUV.
     header = ct.header.copy()
     header["cal_min"] = header["cal_max"] = np.zeros((), np.float32)

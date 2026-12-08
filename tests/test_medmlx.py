@@ -122,16 +122,29 @@ def test_fdg_rejects_invalid_source_labels(
         run(**fdg_inputs)
 
 
-@pytest.mark.parametrize("unit", ["unknown", "meter"])
-def test_fdg_label_units_follow_the_ct_grid(fdg_inputs: FdgInputs, unit: str) -> None:
-    """NV-Segment-CT writes labels with unset units; declared non-mm units are refused."""
+@pytest.mark.parametrize(
+    ("unit", "scale", "valid"),
+    [
+        ("unknown", 1.0, True),
+        ("meter", 1.0, False),
+        ("meter", 0.001, True),
+        ("micron", 1000.0, True),
+    ],
+)
+def test_fdg_label_units_follow_the_ct_grid(
+    fdg_inputs: FdgInputs, unit: str, scale: float, valid: bool
+) -> None:
+    """Labels convert meter/micron units to mm consistently with CT; mismatched grids fail."""
     source = nib.load(fdg_inputs["label_map_path"])
     assert isinstance(source, nib.Nifti1Image)
-    labels = nib.Nifti1Image(np.asarray(source.dataobj), source.affine, source.header)
+    assert source.affine is not None
+    scaled_affine = source.affine.copy()
+    scaled_affine[:3] *= scale
+    labels = nib.Nifti1Image(np.asarray(source.dataobj), scaled_affine, source.header)
     labels.header.set_xyzt_units(unit)
     nib.save(labels, fdg_inputs["label_map_path"])
-    if unit == "meter":
-        with pytest.raises(InvalidInputError, match="Labels must declare"):
+    if not valid:
+        with pytest.raises(InvalidInputError, match="share shape and affine"):
             run(**fdg_inputs)
     else:
         destination = Path(fdg_inputs["output_dir"]) / "pet.nii.gz"

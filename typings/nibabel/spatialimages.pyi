@@ -1,0 +1,3 @@
+"""Public header data error provided by NiBabel 5.4."""
+
+class HeaderDataError(Exception): ...
