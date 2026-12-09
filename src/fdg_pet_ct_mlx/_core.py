@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
-from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from medmlx_core.typing import MlxRuntime
@@ -93,36 +91,26 @@ def _smooth_axis(volume: array, kernel: array, axis: int, mx: MlxRuntime) -> arr
     return mx.moveaxis(mx.reshape(out, moved.shape), -1, axis)
 
 
-@lru_cache(maxsize=4)
-def _sample_kernel(mx: MlxRuntime) -> Callable[[array, array, array, array], array]:
-    def _sample(ids: array, means: array, stds: array, noise: array) -> array:
-        return mx.maximum(means[ids] + stds[ids] * noise, mx.array(0.0, dtype=mx.float32))
-
-    return mx.compile(_sample, shapeless=True)
+def _sample_uptake(ids: array, means: array, stds: array, noise: array, mx: MlxRuntime) -> array:
+    return mx.maximum(means[ids] + stds[ids] * noise, mx.array(0.0, dtype=mx.float32))
 
 
-@lru_cache(maxsize=4)
-def _attenuate_kernel(mx: MlxRuntime) -> Callable[[array, array], array]:
-    def _attenuate(activity: array, ct_hu: array) -> array:
-        hu = ct_hu.astype(mx.float32)
-        shifted = (hu + mx.array(1000.0, dtype=mx.float32)) / mx.array(1000.0, dtype=mx.float32)
-        mu = mx.clip(shifted, 0.0, 3.0)
-        residual = mx.exp(mx.array(-0.02, dtype=mx.float32) * mu)
-        return activity.astype(mx.float32) * residual
-
-    return mx.compile(_attenuate, shapeless=True)
+def _attenuate(activity: array, ct_hu: array, mx: MlxRuntime) -> array:
+    hu = ct_hu.astype(mx.float32)
+    shifted = (hu + mx.array(1000.0, dtype=mx.float32)) / mx.array(1000.0, dtype=mx.float32)
+    mu = mx.clip(shifted, 0.0, 3.0)
+    residual = mx.exp(mx.array(-0.02, dtype=mx.float32) * mu)
+    return activity.astype(mx.float32) * residual
 
 
-@lru_cache(maxsize=4)
-def _noise_kernel(mx: MlxRuntime) -> Callable[[array, array, array], tuple[array, array]]:
-    def _noise(volume: array, noise: array, counts_per: array) -> tuple[array, array]:
-        lam = volume * counts_per
-        zero = mx.array(0.0, dtype=mx.float32)
-        counts = mx.maximum(lam + mx.sqrt(mx.maximum(lam, 0.0)) * noise, zero)
-        suv = counts / counts_per
-        return suv, mx.all(mx.isfinite(suv) & (suv >= 0))
-
-    return mx.compile(_noise, shapeless=True)
+def _add_count_noise(
+    volume: array, noise: array, counts_per: array, mx: MlxRuntime
+) -> tuple[array, array]:
+    lam = volume * counts_per
+    zero = mx.array(0.0, dtype=mx.float32)
+    counts = mx.maximum(lam + mx.sqrt(mx.maximum(lam, 0.0)) * noise, zero)
+    suv = counts / counts_per
+    return suv, mx.all(mx.isfinite(suv) & (suv >= 0))
 
 
 def sample_activity(
@@ -152,7 +140,7 @@ def sample_activity(
     means = mx.array(means_host, dtype=mx.float32)
     stds = mx.array(stds_host, dtype=mx.float32)
     noise = mx.random.normal(ids.shape, dtype=mx.float32, key=mx.random.key(seed))
-    activity = _sample_kernel(mx)(ids, means, stds, noise)
+    activity = _sample_uptake(ids, means, stds, noise, mx)
     if evaluate:
         finite = mx.all(mx.isfinite(activity))
         mx.eval(activity, finite)
@@ -200,13 +188,13 @@ def acquire_activity(
         mx.all(mx.isfinite(activity) & (activity >= 0)) if validate_activity else None
     )
     valid_ct = mx.all(mx.isfinite(ct_hu)) if validate_ct else None
-    volume = _attenuate_kernel(mx)(activity, ct_hu)
+    volume = _attenuate(activity, ct_hu, mx)
     floor_fraction = scanner.scatter_fraction + scanner.randoms_fraction
     if floor_fraction > 0.0:
         volume = volume + mx.mean(volume) * mx.array(floor_fraction, dtype=mx.float32)
     volume = blur_volume(volume, scanner.fwhm_mm, spacing_mm, mx)
     noise = mx.random.normal(volume.shape, dtype=mx.float32, key=mx.random.key(seed))
-    suv, finite = _noise_kernel(mx)(volume, noise, mx.array(counts_per, dtype=mx.float32))
+    suv, finite = _add_count_noise(volume, noise, mx.array(counts_per, dtype=mx.float32), mx)
     mx.eval(suv, finite, *(value for value in (valid_activity, valid_ct) if value is not None))
     if valid_activity is not None and not bool(valid_activity.item()):
         raise ValueError("activity voxels must be finite and nonnegative")
