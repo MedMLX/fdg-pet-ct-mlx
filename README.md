@@ -21,7 +21,7 @@ Generate synthetic FDG PET activity from CT and organ labels with native MLX. In
 
 | Model | Weights download | Peak MLX memory | Measured on |
 | :--- | ---: | ---: | :--- |
-| `fdg-pet-ct` | None | 2.7 GB | 400×400×284 whole-body CT |
+| `fdg-pet-ct` | None | 1.4 GB | 400×400×284 whole-body CT |
 
 ## Install
 

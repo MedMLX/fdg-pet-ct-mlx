@@ -46,7 +46,11 @@ def blur_volume(
     spacing_mm: tuple[float, float, float],
     mx: MlxRuntime,
 ) -> array:
-    """Lazily blur a 3-D volume with a separable zero-padded Gaussian per axis."""
+    """Blur a 3-D volume with a separable zero-padded Gaussian per axis.
+
+    Each axis is evaluated before the next is built, so one pass's temporaries are
+    live at a time.
+    """
     if volume.ndim != 3 or volume.size == 0:
         raise ValueError("blur volume must be a nonempty 3D array")
     if len(fwhm_mm) != 3 or any(not math.isfinite(v) or v < 0 for v in fwhm_mm):
@@ -61,6 +65,7 @@ def blur_volume(
         if sigma < _MIN_NORMAL_FLOAT32:
             continue
         blurred = _smooth_axis(blurred, _gaussian_kernel(sigma, mx), axis, mx)
+        mx.eval(blurred)
     return blurred
 
 
@@ -188,14 +193,19 @@ def acquire_activity(
         mx.all(mx.isfinite(activity) & (activity >= 0)) if validate_activity else None
     )
     valid_ct = mx.all(mx.isfinite(ct_hu)) if validate_ct else None
+    # Evaluate stage by stage: one lazy graph for the whole acquisition keeps every
+    # stage's temporaries alive until the end. The operations and their order are
+    # unchanged, so the values are too.
     volume = _attenuate(activity, ct_hu, mx)
+    mx.eval(volume, *(value for value in (valid_activity, valid_ct) if value is not None))
     floor_fraction = scanner.scatter_fraction + scanner.randoms_fraction
     if floor_fraction > 0.0:
         volume = volume + mx.mean(volume) * mx.array(floor_fraction, dtype=mx.float32)
     volume = blur_volume(volume, scanner.fwhm_mm, spacing_mm, mx)
     noise = mx.random.normal(volume.shape, dtype=mx.float32, key=mx.random.key(seed))
     suv, finite = _add_count_noise(volume, noise, mx.array(counts_per, dtype=mx.float32), mx)
-    mx.eval(suv, finite, *(value for value in (valid_activity, valid_ct) if value is not None))
+    del volume, noise
+    mx.eval(suv, finite)
     if valid_activity is not None and not bool(valid_activity.item()):
         raise ValueError("activity voxels must be finite and nonnegative")
     if valid_ct is not None and not bool(valid_ct.item()):
