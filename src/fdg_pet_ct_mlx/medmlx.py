@@ -167,10 +167,11 @@ def _profiles(path: Path) -> tuple[Organs, Scanner]:
 
 
 def _load_label_ids(image: Nifti1Image) -> NDArray[np.uint8]:
-    """Validate scaled source values in FP64 slabs and retain only uint8 MAISI IDs.
+    """Validate scaled source values in slabs and retain only uint8 MAISI IDs.
 
     The image's persistent proxy reads increasing contiguous z slabs, so compressed
     NIfTI data is not reopened and decompressed from the start for every chunk.
+    Inspect the proxy's scaled dtype, since an integer file can yield fractions.
     Float64 validation preserves fractions that would disappear in float32.
     """
     shape = image.shape
@@ -180,7 +181,13 @@ def _load_label_ids(image: Nifti1Image) -> NDArray[np.uint8]:
     for start in range(0, shape[2], depth):
         section = (slice(None), slice(None), slice(start, start + depth))
         source = image.dataobj[section]
-        if source.dtype.kind not in "iuf":
+        if source.dtype.kind in "iu":
+            integers = cast(NDArray[np.integer], source)
+            if integers.min() < 0 or integers.max() > 200:
+                raise InvalidInputError("MAISI labels must be finite integer IDs in [0, 200]")
+            ids[section] = source
+            continue
+        if source.dtype.kind != "f":
             raise InvalidInputError("MAISI labels must be finite integer IDs in [0, 200]")
         values = np.asarray(source, dtype=np.float64)
         if (
@@ -308,12 +315,9 @@ def run(
 
     mx = cast(MlxRuntime, import_mlx())
     try:
-        activity = sample_activity(
-            mx.array(ids).astype(mx.int32), organs, seed=seed, mx=mx, evaluate=False
-        )
-        del ids
+        # Let acquisition release its activity map as soon as attenuation finishes.
         pet = acquire_activity(
-            activity,
+            sample_activity(mx.array(ids), organs, seed=seed, mx=mx, evaluate=False),
             mx.array(hu),
             scanner=scanner,
             count_level=count_level,
@@ -323,6 +327,7 @@ def run(
             validate_ct=False,
             validate_activity=False,
         )
+        del ids
     except ValueError as error:
         raise InvalidInputError(str(error)) from error
     result: NDArray[np.float32] = np.asarray(pet, dtype=np.float32)

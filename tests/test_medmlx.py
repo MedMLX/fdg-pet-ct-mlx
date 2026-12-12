@@ -104,17 +104,21 @@ def test_fdg_rejects_invalid_arguments(fdg_inputs: FdgInputs, problem: str) -> N
 
 
 @pytest.mark.parametrize("suffix", [".nii", ".nii.gz"])
-@pytest.mark.parametrize("value", [1.0 + 2.0**-30, float("nan"), float("inf"), -1.0, 201.0])
+@pytest.mark.parametrize(
+    "value",
+    [1.0 + 2.0**-30, float("nan"), float("inf"), -1.0, 201.0, np.int16(-256), np.uint16(256)],
+)
 def test_fdg_rejects_invalid_source_labels(
-    fdg_inputs: FdgInputs, suffix: str, value: float
+    fdg_inputs: FdgInputs, suffix: str, value: float | np.int16 | np.uint16
 ) -> None:
     """Validate source precision before compacting label IDs or entering Metal."""
     source = nib.load(fdg_inputs["label_map_path"])
     assert isinstance(source, nib.Nifti1Image)
-    values = np.ones(source.shape, dtype=np.float64)
+    # Both signed and unsigned invalid IDs can wrap to zero in the compact grid.
+    values = np.ones(source.shape, dtype=np.asarray(value).dtype)
     values[-1, -1, -1] = value
     labels = nib.Nifti1Image(values, source.affine, source.header)
-    labels.header.set_data_dtype(np.float64)
+    labels.header.set_data_dtype(values.dtype)
     path = Path(fdg_inputs["label_map_path"]).with_name("invalid" + suffix)
     nib.save(labels, path)
     fdg_inputs["label_map_path"] = str(path)

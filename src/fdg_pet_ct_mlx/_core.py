@@ -126,7 +126,7 @@ def sample_activity(
     mx: MlxRuntime,
     evaluate: bool = True,
 ) -> array:
-    """Sample activity from nonempty int32 IDs already validated by the caller."""
+    """Sample from validated int32 IDs or the runner's compact uint8 MAISI grid."""
     profile_labels = [label for spec in profile.tissues.values() for label in spec.maisi_labels]
     size = max(max(profile_labels, default=0) + 1, _LOOKUP_MIN)
     default = profile.tissues["unclassified_soft_tissue"]
@@ -141,7 +141,7 @@ def sample_activity(
             raise ValueError("activity profile mean + std exceeds float32 maximum")
     # Send every ID >= size to one extra table slot holding the unclassified values, so
     # table size does not depend on the largest input ID.
-    ids = mx.where(ids < size, ids, size)
+    ids = mx.minimum(ids, size)
     means = mx.array(means_host, dtype=mx.float32)
     stds = mx.array(stds_host, dtype=mx.float32)
     noise = mx.random.normal(ids.shape, dtype=mx.float32, key=mx.random.key(seed))
@@ -197,6 +197,7 @@ def acquire_activity(
     # stage's temporaries alive until the end. The operations and their order are
     # unchanged, so the values are too.
     volume = _attenuate(activity, ct_hu, mx)
+    del activity, ct_hu
     mx.eval(volume, *(value for value in (valid_activity, valid_ct) if value is not None))
     floor_fraction = scanner.scatter_fraction + scanner.randoms_fraction
     if floor_fraction > 0.0:
