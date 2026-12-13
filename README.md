@@ -1,17 +1,21 @@
 <div align="center">
 
-# fdg-pet-ct-mlx
+# FDG PET/CT
 
-Generate synthetic FDG PET activity from CT and organ labels with native MLX. Includes scanner blur, scatter and count noise.
+Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and count noise.
 
 [![PyPI](https://img.shields.io/pypi/v/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Python](https://img.shields.io/pypi/pyversions/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Downloads](https://raw.githubusercontent.com/MedMLX/.github/badges/fdg-pet-ct-mlx.svg)](https://github.com/MedMLX/.github/blob/badges/README.md)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.5.1/LICENSE)
 [![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-MLX-black?logo=apple)](https://github.com/ml-explore/mlx)
-[![MedMLX](https://img.shields.io/badge/MedMLX-runtime-A51C30)](https://github.com/MedMLX/medmlx)
+[![MedMLX](https://img.shields.io/badge/MedMLX-A51C30)](https://github.com/MedMLX/medmlx)
 
-<img src="https://raw.githubusercontent.com/MedMLX/fdg-pet-ct-mlx/main/docs/showcase.png" alt="Synthetic FDG PET generated from CT and organ labels" width="100%">
+<a href="https://medmlx.org/models/fdg-pet-ct-mlx/"><img src="https://raw.githubusercontent.com/MedMLX/fdg-pet-ct-mlx/main/docs/showcase.png" alt="Synthetic FDG PET generated from CT and organ labels" width="100%"></a>
+
+<sub>CT from [FDG-PET-CT-Lesions](https://doi.org/10.7937/gkr0-xv29) (TCIA, CC BY 4.0). The PET overlay is simulated.</sub>
+
+[Model guide](https://medmlx.org/models/fdg-pet-ct-mlx/)
 
 </div>
 

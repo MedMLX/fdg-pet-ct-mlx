@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 from medmlx_core.errors import InvalidInputError, MissingDependencyError, ModelExecutionError
 from medmlx_core.files import PathLike, input_file, output_targets, publish
+from medmlx_core.geometry import same_grid
 from medmlx_core.outputs import artifact
 from medmlx_core.typing import MlxRuntime
 from medmlx_core.volumes import read_volume, write_like
@@ -35,6 +36,12 @@ MODEL = {
     "peak_memory_gb": 1.4,
     "readiness": "fdg_pet_ct_mlx.medmlx:readiness",
     "summary": "Weight-free PET SUV synthesis from CT, MAISI labels and explicit profiles.",
+    "example_arguments": {
+        "image_path": "ct.nii.gz",
+        "label_map_path": "labels.nii.gz",
+        "profile_path": "profile.json",
+        "output_dir": "fdg_pet_out",
+    },
 }
 
 
@@ -296,12 +303,7 @@ def run(
         raise InvalidInputError("Labels require an affine")
     label_affine = np.array(segmentation.affine, dtype=np.float64)
     label_affine[:3] *= _UNIT_TO_MM[unit_code]
-    if (
-        segmentation.shape != hu.shape
-        or label_affine.shape != (4, 4)
-        or not np.isfinite(label_affine).all()
-        or not np.allclose(affine, label_affine, atol=1e-5, rtol=0)
-    ):
+    if not same_grid(hu.shape, affine, segmentation.shape, label_affine, atol_mm=1e-5):
         raise InvalidInputError("CT and labels must share shape and affine; no resampling occurs")
     try:
         ids = _load_label_ids(segmentation)
