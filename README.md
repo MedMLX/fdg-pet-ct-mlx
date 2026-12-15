@@ -56,6 +56,20 @@ print(result["outputs"]["image"])
 grid. No model weights are needed. Synthesis is in image space, without projection
 physics or reconstruction.
 
+To synthesize several cases in one process, use `load_model`; it keeps MLX and its
+compiled kernels warm between cases. Each `model.run` call takes the arguments of `run`:
+
+```python
+from fdg_pet_ct_mlx import load_model
+
+with load_model() as model:
+    for case in ["case1", "case2"]:
+        model.run(
+            image_path=f"{case}/ct.nii.gz", label_map_path=f"{case}/labels.nii.gz",
+            profile_path="profiles.json", output_dir=f"out/{case}",
+        )
+```
+
 ### Inputs and outputs
 
 | Argument | Meaning |

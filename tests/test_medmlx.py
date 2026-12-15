@@ -13,7 +13,7 @@ import pytest
 from medmlx_core.errors import InvalidInputError
 from medmlx_core.outputs import validate_outputs
 
-from fdg_pet_ct_mlx.medmlx import run
+from fdg_pet_ct_mlx.medmlx import load_model, run
 
 
 class FdgInputs(TypedDict):
@@ -89,6 +89,48 @@ def test_fdg_runner_preserves_geometry(fdg_inputs: FdgInputs) -> None:
     assert (float(output.header["cal_min"]), float(output.header["cal_max"])) == (0.0, 0.0)
     # A zero activity profile must remain zero through the real acquisition path.
     np.testing.assert_array_equal(output.get_fdata(), np.zeros((4, 5, 6)))
+
+
+def test_loaded_model_matches_one_shot_runs(fdg_inputs: FdgInputs, tmp_path: Path) -> None:
+    """A loaded model reproduces one-shot PET for two seeds, then rejects reuse."""
+    profile: dict[str, object] = {
+        "tissues": {
+            "liver": {"suv_mean": 2.5, "suv_std": 0.3, "maisi_labels": [1]},
+            "unclassified_soft_tissue": {"suv_mean": 1.0, "suv_std": 0.2, "maisi_labels": []},
+        },
+        "scanner": {
+            "scatter_fraction": 0.3,
+            "randoms_fraction": 0.1,
+            "fwhm_mm": [4.0, 4.0, 4.0],
+            "counts_per_suv": 100.0,
+        },
+    }
+    Path(fdg_inputs["profile_path"]).write_text(json.dumps(profile))
+    image, labels, profile_path = (
+        fdg_inputs["image_path"], fdg_inputs["label_map_path"], fdg_inputs["profile_path"]
+    )
+    seeds = (3, 11)
+    with load_model() as model:
+        loaded = [
+            model.run(
+                image_path=image, label_map_path=labels, profile_path=profile_path,
+                output_dir=str(tmp_path / f"loaded{seed}"), seed=seed,
+            )
+            for seed in seeds
+        ]
+    with pytest.raises(RuntimeError):
+        model.run(
+            image_path=image, label_map_path=labels, profile_path=profile_path,
+            output_dir=str(tmp_path / "closed"),
+        )
+    for seed, result in zip(seeds, loaded, strict=True):
+        single = run(
+            image_path=image, label_map_path=labels, profile_path=profile_path,
+            output_dir=str(tmp_path / f"single{seed}"), seed=seed,
+        )
+        reused = Path(cast(dict[str, str], result["outputs"])["image"]).read_bytes()
+        independent = Path(cast(dict[str, str], single["outputs"])["image"]).read_bytes()
+        assert reused == independent
 
 
 @pytest.mark.parametrize("problem", ["missing_ct", "count_level", "overwrite", "existing_output"])

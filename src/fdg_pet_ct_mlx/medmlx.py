@@ -27,6 +27,7 @@ MODEL: ModelDeclaration = {
     "label": "Synthetic FDG PET",
     "task": "generation",
     "run": "fdg_pet_ct_mlx.medmlx:run",
+    "cohort": "fdg_pet_ct_mlx.medmlx:load_model",
     # Measured MLX peak for a 400x400x284 whole-body CT; larger inputs need more.
     "peak_memory_gb": 1.4,
     "readiness": "fdg_pet_ct_mlx.medmlx:readiness",
@@ -203,6 +204,7 @@ def run(
     No learned weights are used. The independent provider owns activity sampling
     and acquisition approximation. This adapter does not simulate projection
     physics/reconstruction, resample inputs, add lesions, or establish clinical validity.
+    To synthesize several cases in one process, use :func:`load_model`.
 
     Args:
         image_path: Finite scalar 3-D NIfTI CT in HU, with spatial units in
@@ -303,6 +305,72 @@ def run(
             "requires_human_review": True,
         },
     }
+
+
+class FdgPetModel:
+    """Serial FDG PET syntheses in one process until :meth:`close`.
+
+    There are no weights to keep. The model keeps MLX imported and its compiled
+    Metal kernels warm across cases, which a one-shot run in a new process
+    recompiles every time; each :meth:`run` call has the one-shot :func:`run`
+    contract, and MLX's buffer cache is cleared after each call.
+    """
+
+    def __init__(self) -> None:
+        """Import MLX, raising ``MissingDependencyError`` without a Metal GPU."""
+        from medmlx_core.runtime import import_mlx
+
+        self._mx = import_mlx()
+        self._open = True
+
+    def run(
+        self,
+        *,
+        image_path: PathLike,
+        label_map_path: PathLike,
+        profile_path: PathLike,
+        output_dir: PathLike,
+        count_level: float = 1.0,
+        seed: int = 0,
+        overwrite: bool = False,
+    ) -> dict[str, object]:
+        """Synthesize PET SUV for one case; see :func:`run`.
+
+        Raises:
+            RuntimeError: The model is closed.
+        """
+        if not self._open:
+            raise RuntimeError("FDG PET model is closed")
+        try:
+            return run(
+                image_path=image_path, label_map_path=label_map_path,
+                profile_path=profile_path, output_dir=output_dir, count_level=count_level,
+                seed=seed, overwrite=overwrite,
+            )
+        finally:
+            # Return this case's freed buffers before the next case.
+            self._mx.clear_cache()
+
+    def close(self) -> None:
+        """Clear MLX's buffer cache; later :meth:`run` calls raise ``RuntimeError``."""
+        self._open = False
+        self._mx.clear_cache()
+
+    def __enter__(self) -> FdgPetModel:
+        """Return this model for a ``with`` block that closes it on exit."""
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        """Close the model."""
+        self.close()
+
+
+def load_model() -> FdgPetModel:
+    """Prepare one process for several FDG PET syntheses, or for a MedMLX cohort.
+
+    Close the returned model, or use it as a context manager, when done.
+    """
+    return FdgPetModel()
 
 
 def readiness() -> dict[str, object]:
