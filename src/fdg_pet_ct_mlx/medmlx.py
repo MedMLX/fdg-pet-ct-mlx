@@ -17,7 +17,6 @@ from medmlx_core.errors import InvalidInputError, MissingDependencyError, ModelE
 from medmlx_core.files import PathLike, input_file, output_targets, publish
 from medmlx_core.geometry import same_grid
 from medmlx_core.outputs import artifact
-from medmlx_core.typing import MlxRuntime
 from medmlx_core.volumes import read_volume, write_like
 from numpy.typing import NDArray
 
@@ -315,7 +314,7 @@ def run(
 
     from fdg_pet_ct_mlx._core import acquire_activity, sample_activity
 
-    mx = cast(MlxRuntime, import_mlx())
+    mx = import_mlx()
     try:
         # Let acquisition release its activity map as soon as attenuation finishes.
         pet = acquire_activity(
