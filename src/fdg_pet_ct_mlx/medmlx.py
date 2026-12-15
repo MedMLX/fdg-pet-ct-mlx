@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
+from medmlx_core.declarations import ModelDeclaration
 from medmlx_core.errors import InvalidInputError, ModelExecutionError
 from medmlx_core.files import PathLike, input_file, output_targets, publish
 from medmlx_core.geometry import same_grid
@@ -20,7 +21,7 @@ from numpy.typing import NDArray
 
 from fdg_pet_ct_mlx._core import MAX_FLOAT32
 
-MODEL = {
+MODEL: ModelDeclaration = {
     "id": "fdg-pet-ct",
     "requires_weights": False,
     "label": "Synthetic FDG PET",
