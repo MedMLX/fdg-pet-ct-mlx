@@ -7,7 +7,7 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 [![PyPI](https://img.shields.io/pypi/v/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Python](https://img.shields.io/pypi/pyversions/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Downloads](https://raw.githubusercontent.com/MedMLX/.github/badges/fdg-pet-ct-mlx.svg)](https://github.com/MedMLX/.github/blob/badges/README.md)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.5.1/LICENSE)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.0/LICENSE)
 [![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-MLX-black?logo=apple)](https://github.com/ml-explore/mlx)
 [![MedMLX](https://img.shields.io/badge/MedMLX-A51C30)](https://github.com/MedMLX/medmlx)
 
@@ -32,7 +32,7 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 ```bash
 uv venv --python 3.13
 source .venv/bin/activate
-uv pip install "fdg-pet-ct-mlx>=0.5.1"
+uv pip install "fdg-pet-ct-mlx>=0.6.0"
 ```
 
 ## Run
@@ -191,4 +191,4 @@ For Codex, use `codex mcp add medmlx -- "$MEDMLX" serve --root "$HOME/medmlx-wor
 
 ## License
 
-[Apache-2.0](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.5.1/LICENSE). See [third-party notices](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.5.1/THIRD_PARTY_NOTICES.md).
+[Apache-2.0](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.0/LICENSE). See [third-party notices](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.0/THIRD_PARTY_NOTICES.md).
