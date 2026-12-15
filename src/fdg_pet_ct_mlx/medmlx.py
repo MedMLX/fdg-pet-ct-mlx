@@ -250,22 +250,34 @@ def run(
         raise InvalidInputError(str(error)) from error
     ct = read_volume(image, role="image_path")
     hu, affine = ct.data, ct.affine
+    ct_shape = hu.shape
     label_volume = read_volume(labels, role="label_map_path", dtype=None)
-    if not same_grid(hu.shape, affine, label_volume.data.shape, label_volume.affine, atol_mm=1e-5):
+    if not same_grid(ct_shape, affine, label_volume.data.shape, label_volume.affine, atol_mm=1e-5):
         raise InvalidInputError("CT and labels must share shape and affine; no resampling occurs")
     ids = _label_ids(label_volume.data)
     del label_volume
+    # cal_min/cal_max are the CT's display range in HU; zero marks them unset for SUV.
+    header = ct.header.copy()
+    header["cal_min"] = header["cal_max"] = np.zeros((), np.float32)
+    # Retain only header metadata and shape for write_like so CT voxels can be freed.
+    grid = replace(ct, data=np.broadcast_to(np.float32(0), ct_shape), header=header)
+    del ct
     spacing = np.linalg.norm(affine[:3, :3], axis=0)
     from medmlx_core.runtime import import_mlx
 
     from fdg_pet_ct_mlx._core import acquire_activity, sample_activity
 
     mx = import_mlx()
+    ids_ref = [ids]
+    hu_ref = [hu]
+    del ids, hu
     try:
-        # Let acquisition release its activity map as soon as attenuation finishes.
+        # Pop host arrays as each MLX copy is created so neither host volume stays
+        # live during acquisition, and keep activity/CT unbound so acquire_activity
+        # releases both GPU buffers right after attenuation.
         pet = acquire_activity(
-            sample_activity(mx.array(ids), organs, seed=seed, mx=mx, evaluate=False),
-            mx.array(hu),
+            sample_activity(mx.array(ids_ref.pop()), organs, seed=seed, mx=mx, evaluate=False),
+            mx.array(hu_ref.pop()),
             scanner=scanner,
             count_level=count_level,
             spacing_mm=(float(spacing[0]), float(spacing[1]), float(spacing[2])),
@@ -274,16 +286,12 @@ def run(
             validate_ct=False,
             validate_activity=False,
         )
-        del ids
     except ValueError as error:
         raise InvalidInputError(str(error)) from error
     result: NDArray[np.float32] = np.asarray(pet, dtype=np.float32)
-    if result.shape != hu.shape:
+    del pet
+    if result.shape != ct_shape:
         raise ModelExecutionError("FDG synthesis returned invalid shape")
-    # cal_min/cal_max are the CT's display range in HU; zero marks them unset for SUV.
-    header = ct.header.copy()
-    header["cal_min"] = header["cal_max"] = np.zeros((), np.float32)
-    grid = replace(ct, header=header)
     publish({destination: lambda path: write_like(path, result, grid, dtype=np.float32)})
     return {
         "outputs": {"image": destination.as_posix()},
