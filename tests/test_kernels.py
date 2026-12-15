@@ -21,8 +21,12 @@ from fdg_pet_ct_mlx.medmlx import Organs, Scanner, Tissue
 def real_ct_and_liver() -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
     """Load aligned HCC-TACE CT and liver crops for acquisition checks."""
     root = Path.home() / ".cache/medmlx/test-data"
-    ct = nib.load(os.environ.get("MEDMLX_TEST_CT", str(root / "hcc_063_ct.nii.gz")))
-    liver = nib.load(os.environ.get("MEDMLX_TEST_MASK", str(root / "hcc_063_liver.nii.gz")))
+    ct_path = Path(os.environ.get("MEDMLX_TEST_CT", str(root / "hcc_063_ct.nii.gz")))
+    liver_path = Path(os.environ.get("MEDMLX_TEST_MASK", str(root / "hcc_063_liver.nii.gz")))
+    if not ct_path.is_file() or not liver_path.is_file():
+        pytest.skip("Missing external CT/label fixtures (set MEDMLX_TEST_CT and MEDMLX_TEST_MASK)")
+    ct = nib.load(ct_path)
+    liver = nib.load(liver_path)
     assert isinstance(ct, nib.Nifti1Image) and isinstance(liver, nib.Nifti1Image)
     assert ct.affine is not None and liver.affine is not None
     assert ct.shape == liver.shape and np.allclose(ct.affine, liver.affine)

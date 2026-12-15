@@ -26,8 +26,12 @@ class FdgInputs(TypedDict):
 @pytest.fixture
 def fdg_inputs(tmp_path: Path) -> FdgInputs:
     cache = Path.home() / ".cache" / "medmlx" / "test-data"
-    ct_path = os.environ.get("MEDMLX_TEST_CT", str(cache / "hcc_063_ct.nii.gz"))
-    label_map_path = os.environ.get("MEDMLX_TEST_MASK", str(cache / "hcc_063_liver.nii.gz"))
+    ct_path = Path(os.environ.get("MEDMLX_TEST_CT", str(cache / "hcc_063_ct.nii.gz")))
+    label_map_path = Path(
+        os.environ.get("MEDMLX_TEST_MASK", str(cache / "hcc_063_liver.nii.gz"))
+    )
+    if not ct_path.is_file() or not label_map_path.is_file():
+        pytest.skip("Missing external CT/label fixtures (set MEDMLX_TEST_CT and MEDMLX_TEST_MASK)")
     ct, mask = nib.load(ct_path), nib.load(label_map_path)
     assert isinstance(ct, nib.Nifti1Image) and isinstance(mask, nib.Nifti1Image)
     assert ct.affine is not None and mask.affine is not None
@@ -122,7 +126,7 @@ def test_fdg_rejects_invalid_source_labels(
     path = Path(fdg_inputs["label_map_path"]).with_name("invalid" + suffix)
     nib.save(labels, path)
     fdg_inputs["label_map_path"] = str(path)
-    with pytest.raises(InvalidInputError, match="finite integer IDs"):
+    with pytest.raises(InvalidInputError, match=r"finite integer IDs|non-finite voxels"):
         run(**fdg_inputs)
 
 
@@ -164,7 +168,7 @@ def test_fdg_rejects_fractional_nifti_scaling(fdg_inputs: FdgInputs) -> None:
     labels.header.set_data_dtype(np.int16)
     labels.header["scl_slope"], labels.header["scl_inter"] = 1.0, 2.0**-30
     nib.save(labels, fdg_inputs["label_map_path"])
-    with pytest.raises(InvalidInputError, match="finite integer IDs"):
+    with pytest.raises(InvalidInputError, match=r"finite integer IDs|non-finite voxels"):
         run(**fdg_inputs)
 
 

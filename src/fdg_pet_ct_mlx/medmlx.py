@@ -2,28 +2,23 @@
 
 from __future__ import annotations
 
-import gzip
 import json
 import math
-import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 import numpy as np
-from medmlx_core.errors import InvalidInputError, MissingDependencyError, ModelExecutionError
+from medmlx_core.errors import InvalidInputError, ModelExecutionError
 from medmlx_core.files import PathLike, input_file, output_targets, publish
 from medmlx_core.geometry import same_grid
 from medmlx_core.outputs import artifact
-from medmlx_core.volumes import read_volume, write_like
+from medmlx_core.volumes import StoredScalar, read_volume, write_like
 from numpy.typing import NDArray
 
 from fdg_pet_ct_mlx._core import MAX_FLOAT32
-
-if TYPE_CHECKING:
-    from nibabel import Nifti1Image
 
 MODEL = {
     "id": "fdg-pet-ct",
@@ -64,7 +59,9 @@ class Organs:
         table = [self.tissues["unclassified_soft_tissue"].suv_mean] * size
         for tissue in self.tissues.values():
             for label in tissue.maisi_labels:
-                if label < size:
+                if label < 0:
+                    raise ValueError("Profile MAISI label IDs must be nonnegative")
+                if 0 <= label < size:
                     table[label] = tissue.suv_mean
         return tuple(table)
 
@@ -77,11 +74,6 @@ class Scanner:
     randoms_fraction: float
     fwhm_mm: tuple[float, float, float]
     counts_per_suv: float
-
-
-# NIfTI spatial unit code (low three bits of ``xyzt_units``) -> millimeters per unit.
-# 0 is unspecified, taken as millimeters; 1 is meter, 2 millimeter, 3 micron.
-_UNIT_TO_MM = {0: 1.0, 1: 1000.0, 2: 1.0, 3: 0.001}
 
 
 def _object(value: object, name: str, keys: set[str] | None = None) -> dict[str, object]:
@@ -172,39 +164,24 @@ def _profiles(path: Path) -> tuple[Organs, Scanner]:
     )
 
 
-def _load_label_ids(image: Nifti1Image) -> NDArray[np.uint8]:
-    """Validate scaled source values in slabs and retain only uint8 MAISI IDs.
-
-    The image's persistent proxy reads increasing contiguous z slabs, so compressed
-    NIfTI data is not reopened and decompressed from the start for every chunk.
-    Inspect the proxy's scaled dtype, since an integer file can yield fractions.
-    Float64 validation preserves fractions that would disappear in float32.
-    """
-    shape = image.shape
-    ids = np.empty(shape, dtype=np.uint8, order="F")
-    # Target 8 MiB of FP64 values per chunk, with at least one XY plane.
-    depth = max(1, (8 * 1024**2) // (shape[0] * shape[1] * 8))
-    for start in range(0, shape[2], depth):
-        section = (slice(None), slice(None), slice(start, start + depth))
-        source = image.dataobj[section]
-        if source.dtype.kind in "iu":
-            integers = cast(NDArray[np.integer], source)
-            if integers.min() < 0 or integers.max() > 200:
-                raise InvalidInputError("MAISI labels must be finite integer IDs in [0, 200]")
-            ids[section] = source
-            continue
-        if source.dtype.kind != "f":
+def _label_ids(data: NDArray[StoredScalar]) -> NDArray[np.uint8]:
+    """Validate label values read at full source precision and compact to uint8 MAISI IDs."""
+    if data.dtype.kind in "iu":
+        integers = cast(NDArray[np.integer], data)
+        if integers.min() < 0 or integers.max() > 200:
             raise InvalidInputError("MAISI labels must be finite integer IDs in [0, 200]")
-        values = np.asarray(source, dtype=np.float64)
-        if (
-            not np.isfinite(values).all()
-            or (values < 0).any()
-            or (values > 200).any()
-            or (values != np.floor(values)).any()
-        ):
-            raise InvalidInputError("MAISI labels must be finite integer IDs in [0, 200]")
-        ids[section] = values
-    return ids
+        return np.asfortranarray(data, dtype=np.uint8)
+    if data.dtype.kind != "f":
+        raise InvalidInputError("MAISI labels must be finite integer IDs in [0, 200]")
+    values = np.asarray(data, dtype=np.float64)
+    if (
+        not np.isfinite(values).all()
+        or (values < 0).any()
+        or (values > 200).any()
+        or (values != np.floor(values)).any()
+    ):
+        raise InvalidInputError("MAISI labels must be finite integer IDs in [0, 200]")
+    return np.asfortranarray(values, dtype=np.uint8)
 
 
 OUTPUT_NAME = "pet.nii.gz"
@@ -270,45 +247,11 @@ def run(
         raise InvalidInputError(str(error)) from error
     ct = read_volume(image, role="image_path")
     hu, affine = ct.data, ct.affine
-    try:
-        import nibabel as nib
-        from nibabel.filebasedimages import ImageFileError
-        from nibabel.spatialimages import HeaderDataError
-    except ImportError as error:
-        raise MissingDependencyError(
-            "Reinstall fdg-pet-ct-mlx to restore its NIfTI I/O dependency.",
-        ) from error
-    read_errors = (
-        OSError,
-        ValueError,
-        ImageFileError,
-        HeaderDataError,
-        EOFError,
-        gzip.BadGzipFile,
-        zlib.error,
-    )
-    try:
-        segmentation = nib.load(labels, keep_file_open=True)
-    except read_errors as error:
-        raise InvalidInputError(f"Cannot load labels NIfTI: {error}") from error
-    if not isinstance(segmentation, nib.Nifti1Image | nib.Nifti2Image):
-        raise InvalidInputError("Labels must be a NIfTI image")
-    unit_code = int(segmentation.header["xyzt_units"]) & 0x07
-    if unit_code not in _UNIT_TO_MM:
-        raise InvalidInputError(
-            "Labels spatial unit code must be unspecified, meter, millimeter or micron"
-        )
-    if segmentation.affine is None:
-        raise InvalidInputError("Labels require an affine")
-    label_affine = np.array(segmentation.affine, dtype=np.float64)
-    label_affine[:3] *= _UNIT_TO_MM[unit_code]
-    if not same_grid(hu.shape, affine, segmentation.shape, label_affine, atol_mm=1e-5):
+    label_volume = read_volume(labels, role="label_map_path", dtype=None)
+    if not same_grid(hu.shape, affine, label_volume.data.shape, label_volume.affine, atol_mm=1e-5):
         raise InvalidInputError("CT and labels must share shape and affine; no resampling occurs")
-    try:
-        ids = _load_label_ids(segmentation)
-    except read_errors as error:
-        raise InvalidInputError(f"Cannot load labels NIfTI: {error}") from error
-    del segmentation
+    ids = _label_ids(label_volume.data)
+    del label_volume
     spacing = np.linalg.norm(affine[:3, :3], axis=0)
     from medmlx_core.runtime import import_mlx
 

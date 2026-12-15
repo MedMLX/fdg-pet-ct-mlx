@@ -40,7 +40,6 @@ dependencies = [
   "medmlx-core[nifti]>=0.3.7,<0.4",
   "mlx==0.32.5; platform_system == 'Darwin' and platform_machine == 'arm64'",
   "numpy>=2.0,<3",
-  "nibabel>=5.4.2,<6",
 ]
 
 [project.urls]
@@ -56,6 +55,7 @@ fdg-pet-ct = "fdg_pet_ct_mlx.medmlx:MODEL"
 [project.optional-dependencies]
 dev = [
   "hypothesis>=6.140,<7",
+  "nibabel>=5.4.2,<6",
   "pyright==1.1.414",
   "pytest>=8.4,<10",
   "ruff>=0.13,<1",
@@ -97,9 +97,6 @@ ban-relative-imports = "all"
 environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 required-environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 constraint-dependencies = ["setuptools>=84.1.0", "filelock>=4.2.1", ]
-
-[tool.uv.sources]
-medmlx-core = { git = "https://github.com/MedMLX/medmlx.git", rev = "b74877ed8c49b0afba1fb8ff9886a1dd0138b2e3", subdirectory = "packages/core" }
 
 [tool.hatch.build.targets.sdist]
 exclude = ["AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".cursor"]

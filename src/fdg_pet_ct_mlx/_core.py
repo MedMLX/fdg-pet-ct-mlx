@@ -113,9 +113,11 @@ def _add_count_noise(
 ) -> tuple[array, array]:
     lam = volume * counts_per
     zero = mx.array(0.0, dtype=mx.float32)
-    counts = mx.maximum(lam + mx.sqrt(mx.maximum(lam, 0.0)) * noise, zero)
+    raw_counts = lam + mx.sqrt(mx.maximum(lam, zero)) * noise
+    counts = mx.maximum(raw_counts, zero)
     suv = counts / counts_per
-    return suv, mx.all(mx.isfinite(suv) & (suv >= 0))
+    valid = mx.all(mx.isfinite(lam) & mx.isfinite(raw_counts) & mx.isfinite(suv) & (suv >= 0))
+    return suv, valid
 
 
 def sample_activity(
@@ -160,7 +162,9 @@ def _std_table(profile: FdgOrganProfile, size: int) -> tuple[float, ...]:
     table = [unclassified] * size
     for spec in profile.tissues.values():
         for label in spec.maisi_labels:
-            if label < size:
+            if label < 0:
+                raise ValueError("Profile MAISI label IDs must be nonnegative")
+            if 0 <= label < size:
                 table[label] = spec.suv_std
     return tuple(table)
 

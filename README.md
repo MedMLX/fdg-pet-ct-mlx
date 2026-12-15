@@ -116,7 +116,7 @@ class Organs:
         table = [self.tissues["unclassified_soft_tissue"].suv_mean] * size
         for tissue in self.tissues.values():
             for label in tissue.maisi_labels:
-                if label < size:
+                if 0 <= label < size:
                     table[label] = tissue.suv_mean
         return tuple(table)
 

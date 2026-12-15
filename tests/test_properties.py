@@ -7,6 +7,7 @@ import json
 import math
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import nibabel as nib
 import numpy as np
@@ -18,9 +19,12 @@ from medmlx_core.errors import InvalidInputError
 from medmlx_core.runtime import import_mlx
 
 from fdg_pet_ct_mlx._core import MAX_BLUR_RADIUS, MAX_FLOAT32
-from fdg_pet_ct_mlx.acquisition import gaussian_blur
+from fdg_pet_ct_mlx.acquisition import apply_acquisition_model, gaussian_blur
 from fdg_pet_ct_mlx.activity import synthesize_activity_map
-from fdg_pet_ct_mlx.medmlx import Organs, Tissue, run
+from fdg_pet_ct_mlx.medmlx import Organs, Scanner, Tissue, run
+
+if TYPE_CHECKING:
+    from mlx.core import array
 
 
 def _write_case(
@@ -186,7 +190,7 @@ def test_prop_corrupt_label_nifti_raises_invalid_input(mode: str, payload: bytes
             bad = root / "trunc_payload.nii.gz"
             bad.write_bytes(gzip.compress(raw_nii[:360]))
 
-        with pytest.raises(InvalidInputError, match="Cannot load labels NIfTI"):
+        with pytest.raises(InvalidInputError, match="label_map_path"):
             run(
                 image_path=args["image_path"],
                 label_map_path=str(bad),
@@ -243,3 +247,42 @@ def test_runtime_float32_overflow_raises_invalid_input() -> None:
                 profile_path=args["profile_path"],
                 output_dir=args["output_dir"],
             )
+
+
+def test_negative_profile_label_id_rejected() -> None:
+    """Negative label IDs in tissue profiles raise instead of indexing from the list end."""
+    mx = import_mlx()
+    organs = Organs(
+        {
+            "unclassified_soft_tissue": Tissue(1.0, 0.0, ()),
+            "bad": Tissue(5.0, 0.0, (-1,)),
+        }
+    )
+    labels = mx.zeros((2, 2, 2), dtype=mx.int32)
+    with pytest.raises(ValueError, match="nonnegative"):
+        synthesize_activity_map(labels, organs, seed=0, mx=mx)
+
+
+def test_count_noise_overflow_not_masked_by_negative_noise(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Overflowing expected counts raises even when all Gaussian noise draws are negative."""
+    mx = import_mlx()
+
+    def _negative_normal(shape: tuple[int, ...], **_kwargs: object) -> array:
+        return mx.full(shape, -1.0, dtype=mx.float32)
+
+    monkeypatch.setattr(mx.random, "normal", _negative_normal)
+    activity = mx.full((2, 2, 2), 1e37, dtype=mx.float32)
+    ct = mx.zeros((2, 2, 2), dtype=mx.float32)
+    scanner = Scanner(0.0, 0.0, (0.0, 0.0, 0.0), 100.0)
+    with pytest.raises(ValueError, match="non-finite"):
+        apply_acquisition_model(
+            activity,
+            ct,
+            scanner=scanner,
+            count_level=1.0,
+            spacing_mm=(1.0, 1.0, 1.0),
+            seed=0,
+            mx=mx,
+        )
