@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
+from medmlx_core.declarations import ModelDeclaration
 from medmlx_core.errors import InvalidInputError, MissingDependencyError, ModelExecutionError
 from medmlx_core.files import PathLike, input_file, output_targets, publish
 from medmlx_core.outputs import artifact
@@ -25,13 +26,13 @@ from fdg_pet_ct_mlx._core import MAX_FLOAT32
 if TYPE_CHECKING:
     from nibabel import Nifti1Image
 
-MODEL = {
+MODEL: ModelDeclaration = {
     "id": "fdg-pet-ct",
     "requires_weights": False,
     "label": "Synthetic FDG PET",
     "task": "generation",
     "run": "fdg_pet_ct_mlx.medmlx:run",
-    # Measured MLX peak for a 400x400x284 whole-body CT; larger inputs need more.
+    # Memory declared for a 400x400x284 whole-body CT.
     "peak_memory_gb": 1.5,
     "readiness": "fdg_pet_ct_mlx.medmlx:readiness",
     "summary": "Weight-free PET SUV synthesis from CT, MAISI labels and explicit profiles.",
