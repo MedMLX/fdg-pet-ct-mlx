@@ -179,7 +179,7 @@ preset. Any object with the attributes documented in `fdg_pet_ct_mlx.profiles` w
 Follow the [MedMLX MCP setup guide](https://github.com/MedMLX/medmlx/blob/main/docs/mcp.md) to run `fdg-pet-ct` from an MCP client.
 
 ```sh
-uv tool install --python 3.13 "medmlx[generate,mcp]"
+uv tool install --python 3.13 "medmlx[all,mcp]"
 medmlx describe fdg-pet-ct
 ```
 
