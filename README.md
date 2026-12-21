@@ -15,7 +15,7 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 
 <sub>CT from [FDG-PET-CT-Lesions](https://doi.org/10.7937/gkr0-xv29) (TCIA, CC BY 4.0). The PET overlay is simulated.</sub>
 
-[Model guide](https://medmlx.org/models/fdg-pet-ct-mlx/)
+[Model guide](https://medmlx.org/models/fdg-pet-ct-mlx/) · [Get started with MedMLX](https://medmlx.org/get-started/)
 
 </div>
 
