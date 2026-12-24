@@ -15,7 +15,7 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 
 <sub>CT from [FDG-PET-CT-Lesions](https://doi.org/10.7937/gkr0-xv29) (TCIA, CC BY 4.0). The PET overlay is simulated.</sub>
 
-[Model guide](https://medmlx.org/models/fdg-pet-ct-mlx/)
+[Model guide](https://medmlx.org/models/fdg-pet-ct-mlx/) · [Get started with MedMLX](https://medmlx.org/get-started/)
 
 </div>
 
@@ -176,18 +176,12 @@ preset. Any object with the attributes documented in `fdg_pet_ct_mlx.profiles` w
 
 ## Use with MedMLX
 
-Use the [MedMLX MCP server](https://github.com/MedMLX/medmlx/blob/main/docs/mcp.md) to run `fdg-pet-ct` from an MCP client.
+Follow the [MedMLX MCP setup guide](https://github.com/MedMLX/medmlx/blob/main/docs/mcp.md) to run `fdg-pet-ct` from an MCP client.
 
 ```sh
-uv tool install --python 3.13 "medmlx[generate,mcp]"
-MEDMLX="$(uv tool dir --bin --color never)/medmlx"
-mkdir -p "$HOME/medmlx-work"
-claude mcp add --scope user medmlx -- "$MEDMLX" serve --root "$HOME/medmlx-work"
+uv tool install --python 3.13 "medmlx[all,mcp]"
+medmlx describe fdg-pet-ct
 ```
-
-For Codex, use `codex mcp add medmlx -- "$MEDMLX" serve --root "$HOME/medmlx-work"`. Other MCP clients take the same command and arguments. The same install provides the `medmlx` CLI, for example `medmlx describe fdg-pet-ct`.
-
-> **For AI agents:** prefer the MedMLX MCP tools (`list_models`, `describe_model`, `model_readiness`, `run_model`, `get_job`) over writing Python against this package.
 
 ## License
 

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import cast
 
 import numpy as np
-from medmlx_core.declarations import ModelDeclaration
+from medmlx_core.declarations import EstimateImage, ModelDeclaration
 from medmlx_core.errors import InvalidInputError, ModelExecutionError
 from medmlx_core.files import PathLike, input_file, output_targets, publish
 from medmlx_core.geometry import same_grid
@@ -27,6 +27,8 @@ MODEL: ModelDeclaration = {
     "label": "Synthetic FDG PET",
     "task": "generation",
     "run": "fdg_pet_ct_mlx.medmlx:run",
+    "validate_arguments": "fdg_pet_ct_mlx.medmlx:validate_arguments",
+    "estimate_peak_bytes": "fdg_pet_ct_mlx.medmlx:estimate_peak_bytes",
     "cohort": "fdg_pet_ct_mlx.medmlx:load_model",
     # Measured MLX peak for a 400x400x284 whole-body CT; larger inputs need more.
     "peak_memory_gb": 1.4,
@@ -39,6 +41,58 @@ MODEL: ModelDeclaration = {
         "output_dir": "fdg_pet_out",
     },
 }
+
+_MAX_SEED = 4294967294
+# Measured 400x400x284 whole-body CT (~1.4 GB / 181.8 MB per float32 volume ~= 7.7 buffers).
+_REF_VOXELS = 400 * 400 * 284
+_WORKING_BUFFERS = 8
+
+
+def _validate_options(count_level: float, seed: int) -> float:
+    """Validate count_level and seed, returning count_level as a finite positive float."""
+    validated = _number(count_level, "count_level", positive=True)
+    if type(seed) is not int or not 0 <= seed <= _MAX_SEED:
+        raise InvalidInputError(f"seed must be an integer in [0, {_MAX_SEED}]")
+    return validated
+
+
+def validate_arguments(
+    *,
+    count_level: float = 1.0,
+    seed: int = 0,
+    **_: object,
+) -> None:
+    """Validate FDG PET synthesis options without reading files or loading MLX."""
+    _validate_options(count_level, seed)
+
+
+def estimate_peak_bytes(
+    *,
+    arguments: Mapping[str, object],
+    images: Sequence[EstimateImage],
+    device: Mapping[str, object] | None = None,
+    reference_peak_bytes: int | None = None,
+) -> int | None:
+    """Estimate weight-free FDG PET MLX peak bytes from the co-registered 3D grid."""
+    if type(reference_peak_bytes) is not int or reference_peak_bytes <= 0:
+        return None
+    if not images or len(images) > 2:
+        return None
+    ref_shape: list[int] | None = None
+    for image in images:
+        shape = image["shape"]
+        if len(shape) != 3 or not all(type(n) is int and 0 < n < 2**31 for n in shape):
+            return None
+        if ref_shape is None:
+            ref_shape = shape
+        elif shape != ref_shape:
+            return None
+    if ref_shape is None:
+        return None
+    # Keep the measured 400x400x284 peak as a floor; weight-free synthesis allocates
+    # full-volume float32 working buffers directly on the input grid with no resampling.
+    extra = max(0, math.prod(ref_shape) - _REF_VOXELS)
+    return reference_peak_bytes + 4 * _WORKING_BUFFERS * extra
 
 
 @dataclass(frozen=True)
@@ -232,9 +286,7 @@ def run(
         ``image_path`` grid (``image_physical``), and explicit image-space synthesis
         settings.
     """
-    count_level = _number(count_level, "count_level", positive=True)
-    if type(seed) is not int or not 0 <= seed <= 4294967294:
-        raise InvalidInputError("seed must be an integer in [0, 4294967294]")
+    count_level = _validate_options(count_level, seed)
     image = input_file("image_path", image_path).resolve()
     labels = input_file("label_map_path", label_map_path).resolve()
     profile = input_file("profile_path", profile_path).resolve()
