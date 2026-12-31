@@ -29,6 +29,9 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 
 ## Install
 
+Use Python 3.13 or 3.14 on an Apple Silicon Mac with Metal. In a fresh project folder,
+create a virtual environment with [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
 ```bash
 uv venv --python 3.13
 source .venv/bin/activate
@@ -181,9 +184,20 @@ preset. Any object with the attributes documented in `fdg_pet_ct_mlx.profiles` w
 
 Follow the [MedMLX MCP setup guide](https://github.com/MedMLX/medmlx/blob/main/docs/mcp.md) to run `fdg-pet-ct` from an MCP client.
 
+For the CLI and MCP server, install the `generate` group in an isolated tool
+environment. Skip the install if you already have `medmlx[all,mcp]`.
+
 ```sh
-uv tool install --python 3.13 "medmlx[all,mcp]"
+uv tool install --python 3.13 "medmlx[generate,mcp]>=0.17.0"
+medmlx doctor fdg-pet-ct
 medmlx describe fdg-pet-ct
+```
+
+The simulated image is `outputs/cli-pet/pet.nii.gz`. The CT and label map must share a grid.
+
+```sh
+medmlx run fdg-pet-ct image_path=ct.nii.gz label_map_path=labels.nii.gz \
+  profile_path=profiles.json seed=7 output_dir=outputs/cli-pet
 ```
 
 ## License
