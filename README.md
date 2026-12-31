@@ -79,7 +79,7 @@ with load_model() as model:
 | `profile_path` | Profile JSON, described below |
 | `output_dir` | Directory for `pet.nii.gz` |
 | `count_level` | Finite positive multiplier on `counts_per_suv`; default 1.0 |
-| `seed` | Integer in [0, 4294967294]; activity uses `seed`, acquisition `seed + 1` |
+| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed` and acquisition noise uses `seed + 1`. |
 | `overwrite` | `False` by default; an existing `pet.nii.gz` is replaced only when `True` |
 
 Arguments are keyword-only. Volumes are never registered or resampled.
