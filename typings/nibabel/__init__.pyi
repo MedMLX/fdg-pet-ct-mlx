@@ -1,6 +1,6 @@
 """Nibabel 5.4 public NIfTI surface used by fdg-pet-ct-mlx.
 
-Signatures match loadsave.py, spatialimages.py and nifti1.py/nifti2.py.
+Signatures match loadsave.py, spatialimages.py and nifti1.py.
 Only the APIs consumed here are declared; no permissive attribute fallback.
 """
 
@@ -46,8 +46,6 @@ class Nifti1Image(FileBasedImage):
     def get_fdata(
         self, caching: Literal['fill', 'unchanged'] = 'fill', *, dtype: type[np.float32],
     ) -> NDArray[np.float32]: ...
-
-class Nifti2Image(Nifti1Image): ...
 
 def load(filename: FileSpec, *, keep_file_open: bool | None = None) -> FileBasedImage: ...
 def save(img: FileBasedImage, filename: FileSpec) -> None: ...

@@ -63,12 +63,14 @@ compiled kernels warm between cases. Each `model.run` call takes the arguments o
 from fdg_pet_ct_mlx import load_model
 
 with load_model() as model:
-    for case in ["case1", "case2"]:
+    for index, case in enumerate(["case1", "case2"]):
         model.run(
             image_path=f"{case}/ct.nii.gz", label_map_path=f"{case}/labels.nii.gz",
-            profile_path="profiles.json", output_dir=f"out/{case}",
+            profile_path="profiles.json", output_dir=f"out/{case}", seed=index,
         )
 ```
+
+Give each case its own seed. Cases with the same seed and grid size get the same noise.
 
 ### Inputs and outputs
 
@@ -79,7 +81,7 @@ with load_model() as model:
 | `profile_path` | Profile JSON, described below |
 | `output_dir` | Directory for `pet.nii.gz` |
 | `count_level` | Finite positive multiplier on `counts_per_suv`; default 1.0 |
-| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed` and acquisition noise uses `seed + 1`. |
+| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed` and acquisition noise uses `seed + 2**32`. |
 | `overwrite` | `False` by default; an existing `pet.nii.gz` is replaced only when `True` |
 
 Arguments are keyword-only. Volumes are never registered or resampled.
@@ -151,7 +153,7 @@ labels = mx.ones((16, 16, 16), dtype=mx.int32)
 activity = synthesize_activity_map(labels, organs, seed=7, mx=mx)
 pet = apply_acquisition_model(
     activity, mx.zeros(labels.shape, dtype=mx.float32), scanner=Scanner(),
-    count_level=1.0, spacing_mm=(2.0, 2.0, 2.0), seed=8, mx=mx,
+    count_level=1.0, spacing_mm=(2.0, 2.0, 2.0), seed=7 + 2**32, mx=mx,
 )
 print(pet.shape, pet.dtype)  # (16, 16, 16), float32
 ```
@@ -171,8 +173,9 @@ preset. Any object with the attributes documented in `fdg_pet_ct_mlx.profiles` w
   Its arrays must be 3D with matching shapes.
 - `spacing_mm` and `fwhm_mm` follow array-axis order, whatever the orientation. Matching
   shapes do not prove alignment; register the volumes first.
-- Each noisy step draws one MLX normal field from `mx.random.key(seed)`. The result is an
-  MLX float32 SUV array on the input grid.
+- Each noisy step draws one MLX normal field from `mx.random.key(seed)`. Add `2**32` to the
+  activity seed for the acquisition step, so that no case repeats another case's noise. The
+  result is an MLX float32 SUV array on the input grid.
 
 ## Use with MedMLX
 

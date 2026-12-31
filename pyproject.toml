@@ -98,10 +98,9 @@ ban-relative-imports = "all"
 [tool.uv]
 environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 required-environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
-constraint-dependencies = ["setuptools>=84.1.0", "filelock>=4.2.1", ]
+constraint-dependencies = ["filelock>=4.2.1"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".cursor"]
 only-include = [
   "src/fdg_pet_ct_mlx",
   "pyproject.toml",
