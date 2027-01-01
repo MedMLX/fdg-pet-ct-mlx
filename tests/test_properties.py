@@ -249,6 +249,29 @@ def test_runtime_float32_overflow_raises_invalid_input() -> None:
             )
 
 
+def test_consecutive_seeds_give_independent_noise(tmp_path: Path) -> None:
+    """One case's acquisition noise is not the next seed's activity noise."""
+    args = _write_case(
+        tmp_path,
+        ct_data=np.zeros((32, 32, 32), dtype=np.float32),
+        label_data=np.ones((32, 32, 32), dtype=np.uint8),
+        tissues={"unclassified_soft_tissue": {
+            "suv_mean": 2.0, "suv_std": 0.4, "maisi_labels": [],
+        }},
+    )
+    scans: list[npt.NDArray[np.float32]] = []
+    for seed in (7, 8):
+        run(
+            image_path=args["image_path"], label_map_path=args["label_map_path"],
+            profile_path=args["profile_path"], output_dir=tmp_path / str(seed), seed=seed,
+        )
+        output = nib.load(tmp_path / str(seed) / "pet.nii.gz")
+        assert isinstance(output, nib.Nifti1Image)
+        scans.append(output.get_fdata(dtype=np.float32).ravel())
+    # Independent fields of 32768 voxels correlate by about 0.006; a shared one gives 0.3.
+    assert abs(float(np.corrcoef(scans[0], scans[1])[0, 1])) < 0.03
+
+
 def test_negative_profile_label_id_rejected() -> None:
     """Negative label IDs in tissue profiles raise instead of indexing from the list end."""
     mx = import_mlx()

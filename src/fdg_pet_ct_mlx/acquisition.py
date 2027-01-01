@@ -12,19 +12,17 @@ from typing import TYPE_CHECKING
 from medmlx_core.typing import MlxRuntime
 
 from fdg_pet_ct_mlx._core import (
-    MAX_BLUR_RADIUS as MAX_BLUR_RADIUS,
-)
-from fdg_pet_ct_mlx._core import (
+    MAX_BLUR_RADIUS,
     acquire_activity,
     blur_volume,
-)
-from fdg_pet_ct_mlx._core import (
-    validate_count_scale as validate_count_scale,
+    validate_count_scale,
 )
 from fdg_pet_ct_mlx.profiles import FdgScannerProfile
 
 if TYPE_CHECKING:
     from mlx.core import array
+
+__all__ = ["MAX_BLUR_RADIUS", "apply_acquisition_model", "gaussian_blur", "validate_count_scale"]
 
 
 def apply_acquisition_model(
@@ -61,7 +59,8 @@ def apply_acquisition_model(
         count_level: Positive finite multiplier on ``scanner.counts_per_suv``. Their
             product must be representable as a positive normal float32 value.
         spacing_mm: Finite positive voxel spacing in mm for each array axis.
-        seed: Seed for the noise draw.
+        seed: Seed for the noise draw. Add ``2**32`` to the activity seed to
+            avoid reusing an activity noise field.
         mx: The ``mlx.core`` module.
 
     Returns:

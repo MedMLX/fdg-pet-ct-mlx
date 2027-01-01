@@ -7,15 +7,15 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 [![PyPI](https://img.shields.io/pypi/v/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Python](https://img.shields.io/pypi/pyversions/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Downloads](https://raw.githubusercontent.com/MedMLX/.github/badges/fdg-pet-ct-mlx.svg)](https://github.com/MedMLX/.github/blob/badges/README.md)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/LICENSE)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/LICENSE)
 [![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-MLX-black?logo=apple)](https://github.com/ml-explore/mlx)
 [![MedMLX](https://img.shields.io/badge/MedMLX-A51C30)](https://github.com/MedMLX/medmlx)
 
-<a href="https://medmlx.org/models/fdg-pet-ct-mlx/"><img src="https://raw.githubusercontent.com/MedMLX/fdg-pet-ct-mlx/main/docs/showcase.png" alt="Synthetic FDG PET generated from CT and organ labels" width="100%"></a>
+<a href="https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/README.md#run"><img src="https://raw.githubusercontent.com/MedMLX/fdg-pet-ct-mlx/main/docs/showcase.png" alt="Synthetic FDG PET generated from CT and organ labels" width="100%"></a>
 
 <sub>CT from [FDG-PET-CT-Lesions](https://doi.org/10.7937/gkr0-xv29) (TCIA, CC BY 4.0). The PET overlay is simulated.</sub>
 
-[Model guide](https://medmlx.org/models/fdg-pet-ct-mlx/) · [Get started with MedMLX](https://medmlx.org/get-started/)
+[Install the simulator](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/README.md#install) · [Get started with MedMLX](https://medmlx.org/get-started/)
 
 </div>
 
@@ -29,10 +29,13 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 
 ## Install
 
+Use Python 3.13 or 3.14 on an Apple Silicon Mac with Metal. In a fresh project folder,
+create a virtual environment with [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
 ```bash
 uv venv --python 3.13
 source .venv/bin/activate
-uv pip install "fdg-pet-ct-mlx>=0.6.1"
+uv pip install "fdg-pet-ct-mlx>=0.7.0"
 ```
 
 ## Run
@@ -63,12 +66,14 @@ compiled kernels warm between cases. Each `model.run` call takes the arguments o
 from fdg_pet_ct_mlx import load_model
 
 with load_model() as model:
-    for case in ["case1", "case2"]:
+    for index, case in enumerate(["case1", "case2"]):
         model.run(
             image_path=f"{case}/ct.nii.gz", label_map_path=f"{case}/labels.nii.gz",
-            profile_path="profiles.json", output_dir=f"out/{case}",
+            profile_path="profiles.json", output_dir=f"out/{case}", seed=index,
         )
 ```
+
+Give each case its own seed. Cases with the same seed and grid size get the same noise.
 
 ### Inputs and outputs
 
@@ -79,7 +84,7 @@ with load_model() as model:
 | `profile_path` | Profile JSON, described below |
 | `output_dir` | Directory for `pet.nii.gz` |
 | `count_level` | Finite positive multiplier on `counts_per_suv`; default 1.0 |
-| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed` and acquisition noise uses `seed + 1`. |
+| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed`. Acquisition noise uses `seed + 2**32`. Versions before 0.7.0 used `seed + 1`. |
 | `overwrite` | `False` by default; an existing `pet.nii.gz` is replaced only when `True` |
 
 Arguments are keyword-only. Volumes are never registered or resampled.
@@ -151,7 +156,7 @@ labels = mx.ones((16, 16, 16), dtype=mx.int32)
 activity = synthesize_activity_map(labels, organs, seed=7, mx=mx)
 pet = apply_acquisition_model(
     activity, mx.zeros(labels.shape, dtype=mx.float32), scanner=Scanner(),
-    count_level=1.0, spacing_mm=(2.0, 2.0, 2.0), seed=8, mx=mx,
+    count_level=1.0, spacing_mm=(2.0, 2.0, 2.0), seed=7 + 2**32, mx=mx,
 )
 print(pet.shape, pet.dtype)  # (16, 16, 16), float32
 ```
@@ -171,18 +176,30 @@ preset. Any object with the attributes documented in `fdg_pet_ct_mlx.profiles` w
   Its arrays must be 3D with matching shapes.
 - `spacing_mm` and `fwhm_mm` follow array-axis order, whatever the orientation. Matching
   shapes do not prove alignment; register the volumes first.
-- Each noisy step draws one MLX normal field from `mx.random.key(seed)`. The result is an
-  MLX float32 SUV array on the input grid.
+- Each noisy step draws one MLX normal field from `mx.random.key(seed)`. Add `2**32` to the
+  activity seed for the acquisition step, so that no case repeats another case's noise. The
+  result is an MLX float32 SUV array on the input grid.
 
 ## Use with MedMLX
 
 Follow the [MedMLX MCP setup guide](https://github.com/MedMLX/medmlx/blob/main/docs/mcp.md) to run `fdg-pet-ct` from an MCP client.
 
+For the CLI and MCP server, install the `generate` group in an isolated tool
+environment. Skip the install if you already have `medmlx[all,mcp]`.
+
 ```sh
-uv tool install --python 3.13 "medmlx[all,mcp]"
+uv tool install --python 3.13 "medmlx[generate,mcp]>=0.18.0"
+medmlx doctor fdg-pet-ct
 medmlx describe fdg-pet-ct
+```
+
+The simulated image is `outputs/cli-pet/pet.nii.gz`. The CT and label map must share a grid.
+
+```sh
+medmlx run fdg-pet-ct image_path=ct.nii.gz label_map_path=labels.nii.gz \
+  profile_path=profiles.json seed=7 output_dir=outputs/cli-pet
 ```
 
 ## License
 
-[Apache-2.0](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/LICENSE). See [third-party notices](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/THIRD_PARTY_NOTICES.md).
+[Apache-2.0](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/LICENSE). See [third-party notices](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/THIRD_PARTY_NOTICES.md).

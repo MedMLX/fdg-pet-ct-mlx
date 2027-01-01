@@ -19,7 +19,13 @@ from medmlx_core.outputs import artifact
 from medmlx_core.volumes import StoredScalar, read_volume, write_like
 from numpy.typing import NDArray
 
-from fdg_pet_ct_mlx._core import MAX_FLOAT32
+from fdg_pet_ct_mlx._core import (
+    MAX_FLOAT32,
+    acquire_activity,
+    sample_activity,
+    tissue_table,
+    validate_count_scale,
+)
 
 MODEL: ModelDeclaration = {
     "id": "fdg-pet-ct",
@@ -112,14 +118,7 @@ class Organs:
 
     def lookup_table(self, size: int) -> tuple[float, ...]:
         """Map labels below ``size`` to mean SUV; use the fallback for unlisted IDs."""
-        table = [self.tissues["unclassified_soft_tissue"].suv_mean] * size
-        for tissue in self.tissues.values():
-            for label in tissue.maisi_labels:
-                if label < 0:
-                    raise ValueError("Profile MAISI label IDs must be nonnegative")
-                if 0 <= label < size:
-                    table[label] = tissue.suv_mean
-        return tuple(table)
+        return tissue_table(self.tissues, size, lambda tissue: tissue.suv_mean)
 
 
 @dataclass(frozen=True)
@@ -277,7 +276,8 @@ def run(
         output_dir: Write pet.nii.gz as float32 SUV, retaining the CT shape/affine.
         count_level: Finite positive multiplier on scanner counts_per_suv; their
             product must be a positive normal float32 value.
-        seed: Integer in [0, 4294967294]. Activity uses seed; acquisition uses seed+1.
+        seed: Integer in [0, 4294967294]. Activity uses ``seed`` and acquisition uses
+            ``seed + 2**32``. Give each case its own seed for independent noise.
         overwrite: Replace pet.nii.gz only when true. Input/output aliases are refused.
 
     Returns:
@@ -294,8 +294,6 @@ def run(
         output_dir, {"image": OUTPUT_NAME}, overwrite=overwrite, inputs=[image, labels, profile]
     )["image"]
     organs, scanner = _profiles(profile)
-    from fdg_pet_ct_mlx.acquisition import validate_count_scale
-
     try:
         validate_count_scale(scanner.counts_per_suv, count_level)
     except ValueError as error:
@@ -317,8 +315,6 @@ def run(
     spacing = np.linalg.norm(affine[:3, :3], axis=0)
     from medmlx_core.runtime import import_mlx
 
-    from fdg_pet_ct_mlx._core import acquire_activity, sample_activity
-
     mx = import_mlx()
     ids_ref = [ids]
     hu_ref = [hu]
@@ -333,7 +329,9 @@ def run(
             scanner=scanner,
             count_level=count_level,
             spacing_mm=(float(spacing[0]), float(spacing[1]), float(spacing[2])),
-            seed=seed + 1,
+            # MLX puts the high 32 bits in the other key word, so no case's activity
+            # field can repeat another case's acquisition field.
+            seed=seed + 2**32,
             mx=mx,
             validate_ct=False,
             validate_activity=False,

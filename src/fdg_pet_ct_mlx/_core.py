@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from medmlx_core.typing import MlxRuntime
 
-from fdg_pet_ct_mlx.profiles import FdgOrganProfile, FdgScannerProfile
+from fdg_pet_ct_mlx.profiles import FdgOrganProfile, FdgScannerProfile, TissueActivity
 
 if TYPE_CHECKING:
     from mlx.core import array
@@ -133,7 +134,9 @@ def sample_activity(
     size = max(max(profile_labels, default=0) + 1, _LOOKUP_MIN)
     default = profile.tissues["unclassified_soft_tissue"]
     means_host = (*profile.lookup_table(size), default.suv_mean)
-    stds_host = (*_std_table(profile, size), default.suv_std)
+    stds_host = (
+        *tissue_table(profile.tissues, size, lambda tissue: tissue.suv_std), default.suv_std
+    )
     for mean_val, std_val in zip(means_host, stds_host, strict=True):
         if (
             math.isfinite(mean_val)
@@ -156,16 +159,17 @@ def sample_activity(
     return activity
 
 
-def _std_table(profile: FdgOrganProfile, size: int) -> tuple[float, ...]:
-    # Standard-deviation counterpart of ``profile.lookup_table(size)``.
-    unclassified = profile.tissues["unclassified_soft_tissue"].suv_std
-    table = [unclassified] * size
-    for spec in profile.tissues.values():
-        for label in spec.maisi_labels:
+def tissue_table(
+    tissues: Mapping[str, TissueActivity], size: int, value: Callable[[TissueActivity], float]
+) -> tuple[float, ...]:
+    """Map label IDs below ``size`` to their tissue's ``value``, or the unclassified one."""
+    table = [value(tissues["unclassified_soft_tissue"])] * size
+    for tissue in tissues.values():
+        for label in tissue.maisi_labels:
             if label < 0:
                 raise ValueError("Profile MAISI label IDs must be nonnegative")
-            if 0 <= label < size:
-                table[label] = spec.suv_std
+            if label < size:
+                table[label] = value(tissue)
     return tuple(table)
 
 
