@@ -7,15 +7,15 @@ Simulate FDG PET scans from CT and organ labels with scanner blur, scatter and c
 [![PyPI](https://img.shields.io/pypi/v/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Python](https://img.shields.io/pypi/pyversions/fdg-pet-ct-mlx)](https://pypi.org/project/fdg-pet-ct-mlx/)
 [![Downloads](https://raw.githubusercontent.com/MedMLX/.github/badges/fdg-pet-ct-mlx.svg)](https://github.com/MedMLX/.github/blob/badges/README.md)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/LICENSE)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/LICENSE)
 [![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-MLX-black?logo=apple)](https://github.com/ml-explore/mlx)
 [![MedMLX](https://img.shields.io/badge/MedMLX-A51C30)](https://github.com/MedMLX/medmlx)
 
-<a href="https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/README.md#run"><img src="https://raw.githubusercontent.com/MedMLX/fdg-pet-ct-mlx/main/docs/showcase.png" alt="Synthetic FDG PET generated from CT and organ labels" width="100%"></a>
+<a href="https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/README.md#run"><img src="https://raw.githubusercontent.com/MedMLX/fdg-pet-ct-mlx/main/docs/showcase.png" alt="Synthetic FDG PET generated from CT and organ labels" width="100%"></a>
 
 <sub>CT from [FDG-PET-CT-Lesions](https://doi.org/10.7937/gkr0-xv29) (TCIA, CC BY 4.0). The PET overlay is simulated.</sub>
 
-[Install the simulator](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/README.md#install) · [Get started with MedMLX](https://medmlx.org/get-started/)
+[Install the simulator](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/README.md#install) · [Get started with MedMLX](https://medmlx.org/get-started/)
 
 </div>
 
@@ -35,7 +35,7 @@ create a virtual environment with [uv](https://docs.astral.sh/uv/getting-started
 ```bash
 uv venv --python 3.13
 source .venv/bin/activate
-uv pip install "fdg-pet-ct-mlx>=0.6.1"
+uv pip install "fdg-pet-ct-mlx>=0.7.0"
 ```
 
 ## Run
@@ -69,12 +69,11 @@ with load_model() as model:
     for index, case in enumerate(["case1", "case2"]):
         model.run(
             image_path=f"{case}/ct.nii.gz", label_map_path=f"{case}/labels.nii.gz",
-            profile_path="profiles.json", output_dir=f"out/{case}", seed=2 * index,
+            profile_path="profiles.json", output_dir=f"out/{case}", seed=index,
         )
 ```
 
 Give each case its own seed. Cases with the same seed and grid size get the same noise.
-With 0.6.1, keep case seeds at least 2 apart; see `seed` below.
 
 ### Inputs and outputs
 
@@ -85,7 +84,7 @@ With 0.6.1, keep case seeds at least 2 apart; see `seed` below.
 | `profile_path` | Profile JSON, described below |
 | `output_dir` | Directory for `pet.nii.gz` |
 | `count_level` | Finite positive multiplier on `counts_per_suv`; default 1.0 |
-| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed`. Acquisition noise uses `seed + 1` in 0.6.1 and `seed + 2**32` in the unreleased development version. |
+| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed`. Acquisition noise uses `seed + 2**32`. Versions before 0.7.0 used `seed + 1`. |
 | `overwrite` | `False` by default; an existing `pet.nii.gz` is replaced only when `True` |
 
 Arguments are keyword-only. Volumes are never registered or resampled.
@@ -189,7 +188,7 @@ For the CLI and MCP server, install the `generate` group in an isolated tool
 environment. Skip the install if you already have `medmlx[all,mcp]`.
 
 ```sh
-uv tool install --python 3.13 "medmlx[generate,mcp]>=0.17.0"
+uv tool install --python 3.13 "medmlx[generate,mcp]>=0.18.0"
 medmlx doctor fdg-pet-ct
 medmlx describe fdg-pet-ct
 ```
@@ -203,4 +202,4 @@ medmlx run fdg-pet-ct image_path=ct.nii.gz label_map_path=labels.nii.gz \
 
 ## License
 
-[Apache-2.0](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/LICENSE). See [third-party notices](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.6.1/THIRD_PARTY_NOTICES.md).
+[Apache-2.0](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/LICENSE). See [third-party notices](https://github.com/MedMLX/fdg-pet-ct-mlx/blob/v0.7.0/THIRD_PARTY_NOTICES.md).
