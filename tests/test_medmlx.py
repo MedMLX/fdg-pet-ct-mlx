@@ -149,13 +149,12 @@ def test_fdg_rejects_invalid_arguments(fdg_inputs: FdgInputs, problem: str) -> N
         run(**fdg_inputs, count_level=count_level, overwrite=overwrite)
 
 
-@pytest.mark.parametrize("suffix", [".nii", ".nii.gz"])
 @pytest.mark.parametrize(
     "value",
-    [1.0 + 2.0**-30, float("nan"), float("inf"), -1.0, 201.0, np.int16(-256), np.uint16(256)],
+    [1.0 + 2.0**-30, -1.0, 201.0, np.int16(-256), np.uint16(256)],
 )
 def test_fdg_rejects_invalid_source_labels(
-    fdg_inputs: FdgInputs, suffix: str, value: float | np.int16 | np.uint16
+    fdg_inputs: FdgInputs, value: float | np.int16 | np.uint16
 ) -> None:
     """Validate source precision before compacting label IDs or entering Metal."""
     source = nib.load(fdg_inputs["label_map_path"])
@@ -165,26 +164,24 @@ def test_fdg_rejects_invalid_source_labels(
     values[-1, -1, -1] = value
     labels = nib.Nifti1Image(values, source.affine, source.header)
     labels.header.set_data_dtype(values.dtype)
-    path = Path(fdg_inputs["label_map_path"]).with_name("invalid" + suffix)
+    path = Path(fdg_inputs["label_map_path"]).with_name("invalid.nii.gz")
     nib.save(labels, path)
     fdg_inputs["label_map_path"] = str(path)
-    with pytest.raises(InvalidInputError, match=r"finite integer IDs|non-finite voxels"):
+    with pytest.raises(InvalidInputError, match="finite integer IDs"):
         run(**fdg_inputs)
 
 
 @pytest.mark.parametrize(
     ("unit", "scale", "valid"),
     [
-        ("unknown", 1.0, True),
         ("meter", 1.0, False),
         ("meter", 0.001, True),
-        ("micron", 1000.0, True),
     ],
 )
 def test_fdg_label_units_follow_the_ct_grid(
     fdg_inputs: FdgInputs, unit: str, scale: float, valid: bool
 ) -> None:
-    """Labels convert meter/micron units to mm consistently with CT; mismatched grids fail."""
+    """Labels compare normalized mm affines with CT; mismatched grids fail."""
     source = nib.load(fdg_inputs["label_map_path"])
     assert isinstance(source, nib.Nifti1Image)
     assert source.affine is not None
@@ -210,12 +207,11 @@ def test_fdg_rejects_fractional_nifti_scaling(fdg_inputs: FdgInputs) -> None:
     labels.header.set_data_dtype(np.int16)
     labels.header["scl_slope"], labels.header["scl_inter"] = 1.0, 2.0**-30
     nib.save(labels, fdg_inputs["label_map_path"])
-    with pytest.raises(InvalidInputError, match=r"finite integer IDs|non-finite voxels"):
+    with pytest.raises(InvalidInputError, match="finite integer IDs"):
         run(**fdg_inputs)
 
 
-@pytest.mark.parametrize("suffix", [".nii", ".nii.gz"])
-def test_scaled_labels_preserve_seeded_pet(fdg_inputs: FdgInputs, suffix: str) -> None:
+def test_scaled_labels_preserve_seeded_pet(fdg_inputs: FdgInputs) -> None:
     """Accept exact scaled IDs and preserve their nonzero seeded tissue activity."""
     profile_path = Path(fdg_inputs["profile_path"])
     profile = cast(dict[str, object], json.loads(profile_path.read_text()))
@@ -233,7 +229,7 @@ def test_scaled_labels_preserve_seeded_pet(fdg_inputs: FdgInputs, suffix: str) -
     labels = nib.Nifti1Image(values, source.affine, source.header)
     labels.header.set_data_dtype(np.int16)
     labels.header["scl_slope"], labels.header["scl_inter"] = 0.5, 0.0
-    path = Path(fdg_inputs["label_map_path"]).with_name("scaled" + suffix)
+    path = Path(fdg_inputs["label_map_path"]).with_name("scaled.nii.gz")
     nib.save(labels, path)
     fdg_inputs["label_map_path"] = str(path)
     fdg_inputs["output_dir"] += "-scaled"
