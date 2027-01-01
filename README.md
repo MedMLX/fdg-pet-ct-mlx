@@ -69,11 +69,12 @@ with load_model() as model:
     for index, case in enumerate(["case1", "case2"]):
         model.run(
             image_path=f"{case}/ct.nii.gz", label_map_path=f"{case}/labels.nii.gz",
-            profile_path="profiles.json", output_dir=f"out/{case}", seed=index,
+            profile_path="profiles.json", output_dir=f"out/{case}", seed=2 * index,
         )
 ```
 
 Give each case its own seed. Cases with the same seed and grid size get the same noise.
+With 0.6.1, keep case seeds at least 2 apart; see `seed` below.
 
 ### Inputs and outputs
 
@@ -84,7 +85,7 @@ Give each case its own seed. Cases with the same seed and grid size get the same
 | `profile_path` | Profile JSON, described below |
 | `output_dir` | Directory for `pet.nii.gz` |
 | `count_level` | Finite positive multiplier on `counts_per_suv`; default 1.0 |
-| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed` and acquisition noise uses `seed + 2**32`. |
+| `seed` | Integer from 0 to 4294967294, default `0`. Activity sampling uses `seed`. Acquisition noise uses `seed + 1` in 0.6.1 and `seed + 2**32` in the unreleased development version. |
 | `overwrite` | `False` by default; an existing `pet.nii.gz` is replaced only when `True` |
 
 Arguments are keyword-only. Volumes are never registered or resampled.
